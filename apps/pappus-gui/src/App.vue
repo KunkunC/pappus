@@ -31,6 +31,7 @@ onUnmounted(() => unlisteners.forEach((u) => u()));
       <div class="brand">Pappus</div>
       <nav class="nav">
         <RouterLink to="/servers">{{ t("nav.servers") }}</RouterLink>
+        <RouterLink to="/subscriptions">{{ t("nav.subscriptions") }}</RouterLink>
         <RouterLink to="/logs">{{ t("nav.logs") }}</RouterLink>
         <RouterLink to="/settings">{{ t("nav.settings") }}</RouterLink>
       </nav>

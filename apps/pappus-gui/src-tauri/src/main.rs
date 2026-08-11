@@ -23,6 +23,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::get_subscriptions,
+            commands::add_subscription,
+            commands::refresh_subscription,
+            commands::remove_subscription,
             commands::add_server,
             commands::update_server,
             commands::remove_server,

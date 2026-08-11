@@ -1,6 +1,6 @@
 export default {
   app: { title: "Pappus" },
-  nav: { servers: "Servers", logs: "Logs", settings: "Settings" },
+  nav: { servers: "Servers", subscriptions: "Subscriptions", logs: "Logs", settings: "Settings" },
   status: { proxy: "Proxy", on: "ON", off: "OFF", mode: "Mode", backend: "Backend" },
   servers: {
     title: "Servers",
@@ -20,6 +20,21 @@ export default {
     required: "Required",
     invalid: "Invalid",
     type: "Type",
+  },
+  subscriptions: {
+    title: "Subscriptions",
+    add: "Add Subscription",
+    refresh: "Refresh",
+    delete: "Delete",
+    nodes: "Nodes",
+    updatedAt: "Updated",
+    name: "Name",
+    url: "Subscription URL",
+    cancel: "Cancel",
+    save: "Save",
+    required: "Required",
+    empty: "No subscriptions yet",
+    never: "never",
   },
   logs: { title: "Logs", filter: "filter...", clear: "Clear", copy: "Copy" },
   settings: {

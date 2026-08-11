@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { api, type AppState, type Server, type Settings } from "../api";
+import { api, type AppState, type Server, type Settings, type Subscription } from "../api";
 import { i18n } from "../i18n";
 
 interface AppStoreState extends AppState {
@@ -11,6 +11,7 @@ interface AppStoreState extends AppState {
 export const useAppStore = defineStore("app", {
   state: (): AppStoreState => ({
     servers: [],
+    subscriptions: [],
     selected_server: null,
     mode: "manual",
     proxy_enabled: false,
@@ -29,6 +30,25 @@ export const useAppStore = defineStore("app", {
       } finally {
         this.loading = false;
       }
+    },
+    async loadSubscriptions() {
+      try {
+        this.subscriptions = await api.getSubscriptions();
+      } catch {
+        // Tauri unavailable (tests): keep current subscriptions.
+      }
+    },
+    async addSubscription(name: string, url: string) {
+      const saved = await api.addSubscription(name, url);
+      this.subscriptions.push(saved);
+    },
+    async refreshSubscription(id: string) {
+      await api.refreshSubscription(id);
+      await this.loadSubscriptions();
+    },
+    async removeSubscription(id: string) {
+      await api.removeSubscription(id);
+      this.subscriptions = this.subscriptions.filter((s) => s.id !== id);
     },
     async addServer(server: Server) {
       const saved = await api.addServer(server);

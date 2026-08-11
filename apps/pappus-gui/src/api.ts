@@ -12,8 +12,17 @@ export interface Server {
   udp: boolean;
 }
 
+export interface Subscription {
+  id: string;
+  name: string;
+  url: string;
+  nodes: Server[];
+  updated_at: string | null;
+}
+
 export interface AppState {
   servers: Server[];
+  subscriptions: Subscription[];
   selected_server: string | null;
   mode: string;
   proxy_enabled: boolean;
@@ -35,6 +44,11 @@ export interface Settings {
 
 export const api = {
   getState: () => invoke<AppState>("get_state"),
+  getSubscriptions: () => invoke<Subscription[]>("get_subscriptions"),
+  addSubscription: (name: string, url: string) =>
+    invoke<Subscription>("add_subscription", { name, url }),
+  refreshSubscription: (id: string) => invoke<number>("refresh_subscription", { id }),
+  removeSubscription: (id: string) => invoke<void>("remove_subscription", { id }),
   addServer: (server: Server) => invoke<Server>("add_server", { server }),
   updateServer: (server: Server) => invoke<void>("update_server", { server }),
   removeServer: (id: string) => invoke<void>("remove_server", { id }),

@@ -1,6 +1,6 @@
 export default {
   app: { title: "Pappus" },
-  nav: { servers: "服务器", logs: "日志", settings: "设置" },
+  nav: { servers: "服务器", subscriptions: "订阅", logs: "日志", settings: "设置" },
   status: { proxy: "代理", on: "开", off: "关", mode: "模式", backend: "内核" },
   servers: {
     title: "服务器",
@@ -20,6 +20,21 @@ export default {
     required: "必填",
     invalid: "无效",
     type: "类型",
+  },
+  subscriptions: {
+    title: "订阅",
+    add: "添加订阅",
+    refresh: "刷新",
+    delete: "删除",
+    nodes: "节点",
+    updatedAt: "更新时间",
+    name: "名称",
+    url: "订阅地址",
+    cancel: "取消",
+    save: "保存",
+    required: "必填",
+    empty: "暂无订阅",
+    never: "从未",
   },
   logs: { title: "日志", filter: "过滤...", clear: "清空", copy: "复制" },
   settings: {

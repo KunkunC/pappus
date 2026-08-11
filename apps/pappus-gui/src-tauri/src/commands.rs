@@ -1,7 +1,7 @@
 use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::config_path;
-use pappus_core::config::model::{AppConfig, ProxyMode, Server};
+use pappus_core::config::model::{AppConfig, ProxyMode, Server, Subscription};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::logging::LogHandle;
 use pappus_core::pac::PacServer;
@@ -10,6 +10,7 @@ use pappus_core::server::{
     add_server as core_add_server, remove_server as core_remove_server,
     select_server as core_select_server, update_server as core_update_server,
 };
+use pappus_core::subscription::{fetch_subscription, merge_nodes};
 use pappus_core::system_proxy::default_proxy;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -20,6 +21,7 @@ use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::watch;
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
 pub struct AppState {
     pub manager: Mutex<CoreManager>,
@@ -44,6 +46,7 @@ pub struct SettingsPayload {
 #[derive(Serialize)]
 pub struct StateView {
     pub servers: Vec<Server>,
+    pub subscriptions: Vec<Subscription>,
     pub selected_server: Option<String>,
     pub mode: String,
     pub proxy_enabled: bool,
@@ -83,6 +86,7 @@ pub async fn get_state(state: State<'_, AppState>) -> Result<StateView, String> 
     let manager = state.manager.lock().await;
     Ok(StateView {
         servers: cfg.servers.clone(),
+        subscriptions: cfg.subscriptions.clone(),
         selected_server: cfg.selected_server.clone(),
         mode: mode_string(&cfg.mode),
         proxy_enabled: manager.is_running(),
@@ -94,6 +98,56 @@ pub async fn get_state(state: State<'_, AppState>) -> Result<StateView, String> 
         .into(),
         singbox_bin: cfg.singbox_bin.clone(),
     })
+}
+
+#[tauri::command]
+pub async fn get_subscriptions() -> Result<Vec<Subscription>, String> {
+    Ok(load_cfg()?.subscriptions)
+}
+
+#[tauri::command]
+pub async fn add_subscription(name: String, url: String) -> Result<Subscription, String> {
+    let mut cfg = load_cfg()?;
+    let sub = Subscription {
+        id: Uuid::new_v4().to_string(),
+        name,
+        url,
+        nodes: Vec::new(),
+        updated_at: None,
+    };
+    cfg.subscriptions.push(sub.clone());
+    ConfigStore::new(config_path())
+        .save(&cfg)
+        .map_err(|e| e.to_string())?;
+    Ok(sub)
+}
+
+#[tauri::command]
+pub async fn refresh_subscription(id: String) -> Result<usize, String> {
+    let mut cfg = load_cfg()?;
+    let idx = cfg
+        .subscriptions
+        .iter()
+        .position(|s| s.id == id)
+        .ok_or_else(|| format!("subscription not found: {id}"))?;
+    let url = cfg.subscriptions[idx].url.clone();
+    let nodes = fetch_subscription(&url, Duration::from_secs(10))
+        .await
+        .map_err(|e| e.to_string())?;
+    merge_nodes(&mut cfg.subscriptions[idx], nodes.clone());
+    ConfigStore::new(config_path())
+        .save(&cfg)
+        .map_err(|e| e.to_string())?;
+    Ok(nodes.len())
+}
+
+#[tauri::command]
+pub async fn remove_subscription(id: String) -> Result<(), String> {
+    let mut cfg = load_cfg()?;
+    cfg.subscriptions.retain(|s| s.id != id);
+    ConfigStore::new(config_path())
+        .save(&cfg)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
