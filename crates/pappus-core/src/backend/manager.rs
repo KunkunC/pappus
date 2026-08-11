@@ -140,7 +140,7 @@ fn spawn_output_reader(pipe: Option<tokio::process::ChildStderr>, tag: &'static 
     tokio::spawn(async move {
         let mut lines = BufReader::new(stderr).lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            let line = line.trim().to_string();
+            let line = strip_ansi(&line).trim().to_string();
             if line.is_empty() {
                 continue;
             }
@@ -151,6 +151,37 @@ fn spawn_output_reader(pipe: Option<tokio::process::ChildStderr>, tag: &'static 
             }
         }
     });
+}
+
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            // 跳过 CSI 序列 \x1b[...m 以及 OSC 序列 \x1b]...\x07 / \x1b\\
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for n in chars.by_ref() {
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
+                }
+            } else if chars.peek() == Some(&']') {
+                chars.next();
+                for n in chars.by_ref() {
+                    if n == '\x07' || n == '\\' {
+                        if n == '\\' {
+                            chars.next();
+                        }
+                        break;
+                    }
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 impl Default for CoreManager {
@@ -165,6 +196,13 @@ mod tests {
     use serde_json::json;
     use std::os::unix::fs::PermissionsExt;
     use tokio::sync::watch;
+
+    #[test]
+    fn strips_ansi_codes() {
+        let raw = "\u{1b}[31mERROR\u{1b}[0m line";
+        assert_eq!(strip_ansi(raw), "ERROR line");
+        assert_eq!(strip_ansi("plain"), "plain");
+    }
 
     fn stub(code: i32) -> (std::path::PathBuf, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
