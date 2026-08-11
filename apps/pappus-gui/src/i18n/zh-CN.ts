@@ -17,6 +17,7 @@ export default {
     cipher: "加密方式",
     sni: "SNI",
     udp: "UDP",
+    insecure: "跳过证书校验（allowInsecure）",
     cancel: "取消",
     save: "保存",
     required: "必填",

@@ -27,7 +27,8 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
             "tls": {
                 "enabled": true,
                 "server_name": server.sni.clone().unwrap_or_else(|| server.host.clone()),
-                "alpn": ["h2", "http/1.1"]
+                "alpn": ["h2", "http/1.1"],
+                "insecure": server.insecure
             }
         }),
         ServerType::Shadowsocks => json!({
@@ -79,6 +80,7 @@ mod tests {
             cipher: None,
             sni: Some("cdn.example.com".into()),
             udp: true,
+            insecure: false,
         }
     }
 

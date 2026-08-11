@@ -17,6 +17,7 @@ export default {
     cipher: "Cipher",
     sni: "SNI",
     udp: "UDP",
+    insecure: "Skip certificate verification (allowInsecure)",
     cancel: "Cancel",
     save: "Save",
     required: "Required",

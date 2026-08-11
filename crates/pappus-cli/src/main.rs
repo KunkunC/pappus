@@ -82,6 +82,8 @@ enum ServersCmd {
         sni: Option<String>,
         #[arg(long, default_value_t = true)]
         udp: bool,
+        #[arg(long, default_value_t = false)]
+        insecure: bool,
     },
     List {
         #[arg(long, default_value_t = false)]
@@ -106,6 +108,8 @@ enum ServersCmd {
         sni: Option<String>,
         #[arg(long)]
         udp: Option<bool>,
+        #[arg(long)]
+        insecure: Option<bool>,
     },
 }
 
@@ -336,6 +340,7 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
             cipher,
             sni,
             udp,
+            insecure,
         } => {
             let server = Server {
                 id: String::new(),
@@ -347,6 +352,7 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
                 cipher,
                 sni,
                 udp,
+                insecure,
             };
             match add_server(&mut cfg, server) {
                 Ok(s) => {
@@ -393,6 +399,7 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
             cipher,
             sni,
             udp,
+            insecure,
         } => {
             let idx = match cfg.servers.iter().position(|s| s.id == id) {
                 Some(i) => i,
@@ -419,6 +426,9 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
             }
             if let Some(v) = udp {
                 s.udp = v;
+            }
+            if let Some(v) = insecure {
+                s.insecure = v;
             }
             match update_server(&mut cfg, s) {
                 Ok(()) => {

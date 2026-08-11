@@ -14,6 +14,7 @@ const server: Server = {
   cipher: null,
   sni: "cdn.example.com",
   udp: true,
+  insecure: false,
 };
 
 describe("ServerItem", () => {

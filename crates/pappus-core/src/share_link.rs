@@ -56,6 +56,7 @@ fn build_ss(decoded: &str, hostport: &str, fragment: &str) -> Result<Server, Sha
         cipher: Some(method.to_string()),
         sni: None,
         udp: true,
+        insecure: false,
     })
 }
 
@@ -111,6 +112,9 @@ fn parse_trojan(rest: &str) -> Result<Server, ShareLinkError> {
         cipher: None,
         sni,
         udp: true,
+        insecure: url
+            .query_pairs()
+            .any(|(k, v)| (k == "allowInsecure" || k == "insecure") && v == "1"),
     })
 }
 
@@ -131,6 +135,9 @@ pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
             url.set_fragment(Some(&s.name));
             if let Some(sni) = &s.sni {
                 url.query_pairs_mut().append_pair("sni", sni);
+            }
+            if s.insecure {
+                url.query_pairs_mut().append_pair("allowInsecure", "1");
             }
             Ok(url.to_string())
         }

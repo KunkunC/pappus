@@ -27,6 +27,7 @@ describe("app store", () => {
           cipher: null,
           sni: null,
           udp: true,
+          insecure: false,
         },
       ],
       subscriptions: [],

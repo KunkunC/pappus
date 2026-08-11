@@ -22,6 +22,7 @@ const form = reactive({
   cipher: "aes-256-gcm",
   sni: "",
   udp: true,
+  insecure: false,
 });
 
 watch(
@@ -41,6 +42,7 @@ watch(
     form.cipher = e?.cipher ?? "aes-256-gcm";
     form.sni = e?.sni ?? "";
     form.udp = e?.udp ?? true;
+    form.insecure = e?.insecure ?? false;
   }
 );
 
@@ -69,6 +71,7 @@ function submit() {
     cipher: form.type_ === "shadowsocks" ? form.cipher : null,
     sni: form.type_ === "trojan" ? form.sni || null : null,
     udp: form.udp,
+    insecure: form.insecure,
   });
 }
 
@@ -139,6 +142,10 @@ function onScanned(server: Server) {
         <label v-if="form.type_ === 'shadowsocks'">{{ t("servers.cipher") }} <input id="cipher" v-model="form.cipher" /></label>
         <label v-if="form.type_ === 'trojan'">{{ t("servers.sni") }} <input id="sni" v-model="form.sni" /></label>
         <label class="check"><input v-model="form.udp" type="checkbox" /> {{ t("servers.udp") }}</label>
+        <label v-if="form.type_ === 'trojan'" class="check">
+          <input v-model="form.insecure" type="checkbox" />
+          {{ t("servers.insecure") }}
+        </label>
         <div class="actions">
           <button type="button" @click="emit('close')">{{ t("servers.cancel") }}</button>
           <button type="submit">{{ editing ? t("servers.save") : t("servers.add") }}</button>

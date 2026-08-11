@@ -189,6 +189,7 @@ mod tests {
             cipher: None,
             sni: None,
             udp: true,
+            insecure: false,
         };
         cfg.servers.push(server);
         cfg.selected_server = Some("abc".into());

@@ -10,6 +10,7 @@ export interface Server {
   cipher: string | null;
   sni: string | null;
   udp: boolean;
+  insecure: boolean;
 }
 
 export interface Subscription {

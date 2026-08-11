@@ -55,6 +55,7 @@ mod tests {
             cipher: Some("aes-256-gcm".into()),
             sni: None,
             udp: true,
+            insecure: false,
         }
     }
 

@@ -55,6 +55,8 @@ pub struct Server {
     pub cipher: Option<String>,
     pub sni: Option<String>,
     pub udp: bool,
+    #[serde(default)]
+    pub insecure: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

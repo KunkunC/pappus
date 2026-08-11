@@ -14,6 +14,7 @@ vi.mock("../../api", () => ({
       cipher: "aes-256-gcm",
       sni: null,
       udp: true,
+      insecure: false,
     })),
   },
 }));

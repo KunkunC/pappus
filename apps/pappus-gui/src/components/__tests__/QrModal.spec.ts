@@ -16,6 +16,7 @@ vi.mock("../../api", () => ({
       cipher: null,
       sni: null,
       udp: true,
+      insecure: false,
     })),
     captureQrcode: vi.fn(),
   },

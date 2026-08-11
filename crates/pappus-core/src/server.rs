@@ -120,6 +120,7 @@ mod tests {
             cipher: None,
             sni: None,
             udp: true,
+            insecure: false,
         }
     }
 
