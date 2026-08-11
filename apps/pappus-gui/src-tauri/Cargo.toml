@@ -1,0 +1,11 @@
+[package]
+name = "pappus-gui"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

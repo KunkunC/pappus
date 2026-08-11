@@ -67,14 +67,14 @@ apps/pappus-gui/
 - Consumes: 无
 - Produces: 可构建的 Tauri 应用骨架；`npm run build` 产出 `dist/`；`cargo check` 通过
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 创建 `apps/pappus-gui/package.json`（含 vitest 脚本），然后运行：
 
 Run: `cd apps/pappus-gui && npm run build`
 Expected: FAIL（src/main.ts 等文件不存在）
 
-- [ ] **Step 2: 创建全部骨架文件**
+- [x] **Step 2: 创建全部骨架文件**
 
 `apps/pappus-gui/package.json`：
 
@@ -274,7 +274,7 @@ node_modules/
 dist/
 ```
 
-- [ ] **Step 3: 安装依赖并跑门禁**
+- [x] **Step 3: 安装依赖并跑门禁**
 
 Run:
 
@@ -289,12 +289,12 @@ RUSTUP_TOOLCHAIN=1.87.0-aarch64-apple-darwin cargo check
 
 Expected: `npm run build` 产出 `dist/`；`cargo check` 通过
 
-- [ ] **Step 4: 工作区门禁**
+- [x] **Step 4: 工作区门禁**
 
 Run: `RUSTUP_TOOLCHAIN=1.87.0-aarch64-apple-darwin cargo test --workspace`、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -1402,4 +1402,3 @@ git commit -m "feat(gui): logs view, proxy toggle status bar and M2 polish"
 - [ ] 日志页：实时刷新、过滤、清空、复制
 - [ ] 前端组件测试 + `vue-tsc` 类型检查全绿；core/CLI 既有测试不受影响
 - [ ] GUI 不直接读写配置文件，全部经由 core
-
