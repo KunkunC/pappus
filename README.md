@@ -4,9 +4,10 @@
 
 ## 当前进度
 
-M1（core + CLI）、M2（Tauri GUI）与 M3（PAC / 系统代理 / 托盘 / 设置 / i18n）已就绪：
+M1–M4 已就绪，首发功能完成：
 服务器管理、代理开关、实时日志页、GFWList + 用户规则 PAC、macOS/Linux 系统代理、
-菜单栏托盘常驻、设置页与中英双语可用。
+菜单栏托盘常驻、设置页与中英双语、订阅管理（URL 拉取/解析/刷新）、二维码生成/扫码导入、
+延迟测试（单节点 + Test All），以及 macOS dmg / Linux deb + AppImage 打包与 CI 产物。
 
 ## 构建
 
@@ -28,6 +29,12 @@ pappus config validate
 pappus status --json
 pappus proxy apply [--mode <global|pac|manual>] [--dry-run]
 pappus proxy clear [--dry-run]
+pappus subscription add <name> <url>
+pappus subscription list --json
+pappus subscription refresh <id>
+pappus subscription remove <id>
+pappus qr generate <server-id> --output qr.png
+pappus qr decode qr.png
 ```
 
 配置目录：`PAPPUS_CONFIG_DIR` 优先；macOS `~/Library/Application Support/pappus`，Linux `~/.config/pappus`。
@@ -54,6 +61,33 @@ npm run tauri dev
 - **设置页**：代理模式、混合/PAC 端口、监听地址、UDP、GFWList 开关、自定义规则、语言、日志级别，
   保存后写入配置；切换模式即时应用系统代理。
 - **i18n**：简体中文 / English 双语，设置页即时切换并持久化。
+
+### M4 功能
+
+- **订阅**：CLI 与 GUI 均可添加/刷新/删除订阅；解析纯文本与 base64 编码的订阅内容；
+  刷新失败保留旧节点；订阅节点可展开查看（GUI）。
+- **二维码**：`pappus qr generate` 生成 PNG，`pappus qr decode` 解码；GUI 弹窗支持
+  生成分享二维码、相机扫码与图片文件导入，扫码结果可直接保存为服务器。
+- **延迟**：列表延迟列（毫秒/超时）、单节点测试与 Test All。
+- **打包**：图标由 `tools/gen-icon` 生成 1024 源图并经 `tauri icon` 派生全套图标；
+  macOS dmg 由本机构建，Linux deb / AppImage 由 CI 矩阵构建并上传 artifacts。
+
+### 打包
+
+```bash
+# macOS（本机，Apple Silicon）
+cd apps/pappus-gui
+npx tauri build --bundles dmg
+# 产物：src-tauri/target/release/bundle/dmg/*.dmg
+```
+
+Linux deb / AppImage 由 CI（`.github/workflows/ci.yml`）构建，产物在 GitHub Actions
+Artifacts 中下载。图标源再生成：
+
+```bash
+cargo run -p gen-icon
+cd apps/pappus-gui && npx tauri icon src-tauri/icons/icon-source.png
+```
 
 ## 许可证
 

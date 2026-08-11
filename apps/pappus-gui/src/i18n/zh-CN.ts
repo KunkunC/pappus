@@ -37,6 +37,7 @@ export default {
     required: "必填",
     empty: "暂无订阅",
     never: "从未",
+    refreshFailed: "刷新失败，已保留原有节点",
   },
   qr: {
     title: "二维码",

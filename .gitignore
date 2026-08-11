@@ -5,3 +5,6 @@ node_modules/
 dist/
 **/*.rs.bk
 .DS_Store
+outputs/*.dmg
+apps/pappus-gui/src-tauri/icons/android/
+apps/pappus-gui/src-tauri/icons/ios/

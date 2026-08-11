@@ -37,6 +37,7 @@ export default {
     required: "Required",
     empty: "No subscriptions yet",
     never: "never",
+    refreshFailed: "Refresh failed, existing nodes kept",
   },
   qr: {
     title: "QR Code",

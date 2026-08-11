@@ -8,6 +8,7 @@ import AddSubscriptionModal from "../components/AddSubscriptionModal.vue";
 const store = useAppStore();
 const { t } = useI18n();
 const showModal = ref(false);
+const refreshError = ref("");
 
 onMounted(() => store.loadSubscriptions());
 
@@ -17,7 +18,12 @@ async function onSave(payload: { name: string; url: string }) {
 }
 
 async function onRefresh(id: string) {
-  await store.refreshSubscription(id);
+  refreshError.value = "";
+  try {
+    await store.refreshSubscription(id);
+  } catch {
+    refreshError.value = t("subscriptions.refreshFailed");
+  }
 }
 
 async function onRemove(id: string) {
@@ -34,6 +40,7 @@ async function onRemove(id: string) {
     <p v-if="store.subscriptions.length === 0" class="empty">
       {{ t("subscriptions.empty") }}
     </p>
+    <p v-if="refreshError" class="error">{{ refreshError }}</p>
     <ul>
       <SubItem
         v-for="s in store.subscriptions"
@@ -51,4 +58,5 @@ async function onRemove(id: string) {
 .head { display: flex; justify-content: space-between; align-items: center; }
 ul { list-style: none; padding: 0; }
 .empty { color: #888; }
+.error { color: #c00; font-size: 12px; }
 </style>

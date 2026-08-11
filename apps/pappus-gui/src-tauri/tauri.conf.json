@@ -13,5 +13,18 @@
     "windows": [{ "label": "main", "title": "Pappus", "width": 900, "height": 640 }],
     "security": { "csp": null }
   },
-  "bundle": { "active": false }
+  "bundle": {
+    "active": true,
+    "targets": ["dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Utility",
+    "shortDescription": "Lightweight Trojan/Shadowsocks proxy client",
+    "longDescription": "A lightweight cross-platform Trojan and Shadowsocks proxy client."
+  }
 }
