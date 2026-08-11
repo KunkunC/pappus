@@ -4,19 +4,41 @@ use pappus_core::config::config_path;
 use pappus_core::config::model::{AppConfig, ProxyMode, Server};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::logging::LogHandle;
+use pappus_core::pac::PacServer;
+use pappus_core::runtime::{build_pac_with_gfwlist, endpoints_from_cfg};
 use pappus_core::server::{
     add_server as core_add_server, remove_server as core_remove_server,
     select_server as core_select_server, update_server as core_update_server,
 };
-use serde::Serialize;
+use pappus_core::system_proxy::default_proxy;
+use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tauri::State;
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::watch;
 use tokio::sync::Mutex;
 
 pub struct AppState {
     pub manager: Mutex<CoreManager>,
     pub logs: LogHandle,
+    pub pac: Mutex<Option<(PacServer, watch::Sender<bool>)>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPayload {
+    pub mode: String,
+    pub mixed_port: u16,
+    pub pac_port: u16,
+    pub listen: String,
+    pub udp: bool,
+    pub use_gfwlist: bool,
+    pub custom_rules: Vec<String>,
+    pub language: String,
+    pub log_level: String,
 }
 
 #[derive(Serialize)]
@@ -40,6 +62,19 @@ fn mode_string(mode: &ProxyMode) -> String {
         .ok()
         .and_then(|v| v.as_str().map(|s| s.to_string()))
         .unwrap_or_else(|| "manual".into())
+}
+
+fn gfwlist_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .resolve("resources/gfwlist.txt", BaseDirectory::Resource)
+        .ok()
+}
+
+fn load_gfw_domains(path: &Option<PathBuf>) -> Vec<String> {
+    path.as_ref()
+        .and_then(|p| pappus_core::pac::load_gfwlist(p).ok())
+        .map(|set| set.into_iter().collect())
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -107,6 +142,7 @@ pub async fn select_server(state: State<'_, AppState>, id: String) -> Result<(),
 #[tauri::command]
 pub async fn set_proxy_enabled(
     state: State<'_, AppState>,
+    app: AppHandle,
     enabled: bool,
     bin: Option<String>,
 ) -> Result<(), String> {
@@ -119,13 +155,42 @@ pub async fn set_proxy_enabled(
         let bin = bin
             .or_else(|| cfg.singbox_bin.clone())
             .ok_or_else(|| "singbox binary not configured".to_string())?;
+        let mut pac_guard = state.pac.lock().await;
+        if cfg.mode == ProxyMode::Pac && pac_guard.is_none() {
+            let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
+                .parse::<SocketAddr>()
+                .map_err(|e| e.to_string())?;
+            let gfw = gfwlist_path(&app);
+            let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
+                &cfg,
+                &load_gfw_domains(&gfw),
+            )));
+            let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
+            *pac_guard = Some((server, tx));
+        }
+        drop(pac_guard);
         let sb_cfg = build_singbox_config(&cfg).map_err(|e| e.to_string())?;
         manager
             .start(&PathBuf::from(bin), &sb_cfg)
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
+        if let Ok(proxy) = default_proxy() {
+            proxy
+                .apply(&cfg.mode, &endpoints)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     } else {
-        manager.stop().await.map_err(|e| e.to_string())
+        manager.stop().await.map_err(|e| e.to_string())?;
+        if let Ok(proxy) = default_proxy() {
+            let _ = proxy.clear();
+        }
+        let mut pac_guard = state.pac.lock().await;
+        if let Some((_, tx)) = pac_guard.take() {
+            let _ = tx.send(true);
+        }
+        Ok(())
     }
 }
 
@@ -168,4 +233,91 @@ pub async fn set_locale(state: State<'_, AppState>, locale: String) -> Result<()
     ConfigStore::new(config_path())
         .save(&cfg)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_settings() -> Result<SettingsPayload, String> {
+    let cfg = load_cfg()?;
+    Ok(SettingsPayload {
+        mode: mode_string(&cfg.mode),
+        mixed_port: cfg.proxy.mixed_port,
+        pac_port: cfg.proxy.pac_port,
+        listen: cfg.proxy.listen,
+        udp: cfg.proxy.udp,
+        use_gfwlist: cfg.pac.use_gfwlist,
+        custom_rules: cfg.pac.custom_rules,
+        language: cfg.i18n,
+        log_level: cfg.logs.level,
+    })
+}
+
+#[tauri::command]
+pub async fn update_settings(
+    state: State<'_, AppState>,
+    settings: SettingsPayload,
+) -> Result<(), String> {
+    let _ = &state;
+    let mut cfg = load_cfg()?;
+    cfg.mode = match settings.mode.as_str() {
+        "global" => ProxyMode::Global,
+        "pac" => ProxyMode::Pac,
+        _ => ProxyMode::Manual,
+    };
+    cfg.proxy.mixed_port = settings.mixed_port;
+    cfg.proxy.pac_port = settings.pac_port;
+    cfg.proxy.listen = settings.listen;
+    cfg.proxy.udp = settings.udp;
+    cfg.pac.use_gfwlist = settings.use_gfwlist;
+    cfg.pac.custom_rules = settings.custom_rules;
+    cfg.i18n = settings.language;
+    cfg.logs.level = settings.log_level;
+    ConfigStore::new(config_path())
+        .save(&cfg)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn set_mode(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    mode: String,
+) -> Result<(), String> {
+    let mut cfg = load_cfg()?;
+    let new_mode = match mode.as_str() {
+        "global" => ProxyMode::Global,
+        "pac" => ProxyMode::Pac,
+        _ => ProxyMode::Manual,
+    };
+    cfg.mode = new_mode;
+    ConfigStore::new(config_path())
+        .save(&cfg)
+        .map_err(|e| e.to_string())?;
+    let manager = state.manager.lock().await;
+    if manager.is_running() {
+        let mut pac_guard = state.pac.lock().await;
+        let gfw = gfwlist_path(&app);
+        if new_mode == ProxyMode::Pac && pac_guard.is_none() {
+            let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
+                .parse::<SocketAddr>()
+                .map_err(|e| e.to_string())?;
+            let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
+                &cfg,
+                &load_gfw_domains(&gfw),
+            )));
+            let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
+            *pac_guard = Some((server, tx));
+        } else if new_mode != ProxyMode::Pac && pac_guard.is_some() {
+            if let Some((_, tx)) = pac_guard.take() {
+                let _ = tx.send(true);
+            }
+        }
+        drop(pac_guard);
+        let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
+        if let Ok(proxy) = default_proxy() {
+            proxy
+                .apply(&new_mode, &endpoints)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }

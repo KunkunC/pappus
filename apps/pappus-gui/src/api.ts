@@ -21,6 +21,18 @@ export interface AppState {
   singbox_bin: string | null;
 }
 
+export interface Settings {
+  mode: "global" | "pac" | "manual";
+  mixedPort: number;
+  pacPort: number;
+  listen: string;
+  udp: boolean;
+  useGfwlist: boolean;
+  customRules: string[];
+  language: string;
+  logLevel: string;
+}
+
 export const api = {
   getState: () => invoke<AppState>("get_state"),
   addServer: (server: Server) => invoke<Server>("add_server", { server }),
@@ -33,4 +45,7 @@ export const api = {
   getLogs: (limit: number) => invoke<string[]>("get_logs", { limit }),
   clearLogs: () => invoke<void>("clear_logs"),
   setLocale: (locale: string) => invoke<void>("set_locale", { locale }),
+  getSettings: () => invoke<Settings>("get_settings"),
+  updateSettings: (settings: Settings) => invoke<void>("update_settings", { settings }),
+  setMode: (mode: string) => invoke<void>("set_mode", { mode }),
 };

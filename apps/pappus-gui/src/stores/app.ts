@@ -1,10 +1,11 @@
 import { defineStore } from "pinia";
-import { api, type AppState, type Server } from "../api";
+import { api, type AppState, type Server, type Settings } from "../api";
 import { i18n } from "../i18n";
 
 interface AppStoreState extends AppState {
   logs: string[];
   loading: boolean;
+  settings: Settings | null;
 }
 
 export const useAppStore = defineStore("app", {
@@ -17,6 +18,7 @@ export const useAppStore = defineStore("app", {
     singbox_bin: null,
     logs: [],
     loading: false,
+    settings: null,
   }),
   actions: {
     async load() {
@@ -70,6 +72,27 @@ export const useAppStore = defineStore("app", {
         // localStorage unavailable: keep in-memory switch only.
       }
       i18n.global.locale.value = locale as "zh-CN" | "en";
+    },
+    async loadSettings() {
+      try {
+        this.settings = await api.getSettings();
+      } catch {
+        // Tauri unavailable (tests): keep current settings.
+      }
+    },
+    async saveSettings(settings: Settings) {
+      await api.updateSettings(settings);
+      this.settings = settings;
+      if (settings.mode !== this.mode) {
+        await this.setMode(settings.mode);
+      }
+      if (settings.language !== (i18n.global.locale.value as string)) {
+        await this.setLocale(settings.language);
+      }
+    },
+    async setMode(mode: string) {
+      await api.setMode(mode);
+      this.mode = mode;
     },
   },
 });

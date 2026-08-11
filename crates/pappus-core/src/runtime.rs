@@ -29,6 +29,17 @@ pub fn endpoints_from_cfg(cfg: &AppConfig) -> Result<Endpoints, RuntimeError> {
     Ok(Endpoints { mixed: listen, pac })
 }
 
+pub fn build_pac_with_gfwlist(cfg: &AppConfig, gfwlist: &[String]) -> String {
+    let set: std::collections::HashSet<String> = gfwlist.iter().cloned().collect();
+    let rules: Vec<crate::pac::Rule> = cfg
+        .pac
+        .custom_rules
+        .iter()
+        .filter_map(|r| crate::pac::parse_user_rule(r).ok())
+        .collect();
+    crate::pac::build_pac("127.0.0.1", cfg.proxy.mixed_port, &set, &rules)
+}
+
 pub struct ProxyRuntime {
     pub cfg: AppConfig,
     pub manager: CoreManager,
@@ -189,5 +200,15 @@ mod tests {
         assert!(rt.manager.is_running());
         rt.stop().await.unwrap();
         assert!(!rt.manager.is_running());
+    }
+
+    #[test]
+    fn pac_with_gfwlist_injected() {
+        let mut cfg = AppConfig::default();
+        cfg.pac.custom_rules = vec!["DOMAIN-SUFFIX,github.com,PROXY".into()];
+        let gfw = vec!["google.com".to_string()];
+        let pac = build_pac_with_gfwlist(&cfg, &gfw);
+        assert!(pac.contains("github.com"));
+        assert!(pac.contains("google.com"));
     }
 }

@@ -18,6 +18,7 @@ fn main() {
         .manage(AppState {
             manager: tokio::sync::Mutex::new(manager),
             logs,
+            pac: tokio::sync::Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
@@ -30,6 +31,9 @@ fn main() {
             commands::get_logs,
             commands::clear_logs,
             commands::set_locale,
+            commands::get_settings,
+            commands::update_settings,
+            commands::set_mode,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
