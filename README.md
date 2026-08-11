@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-M1（core + CLI）已就绪，GUI（Tauri）在 M2 开始。
+M1（core + CLI）与 M2（Tauri GUI）已就绪：服务器管理、代理开关、实时日志页可用。
 
 ## 构建
 
@@ -27,6 +27,17 @@ pappus status --json
 ```
 
 配置目录：`PAPPUS_CONFIG_DIR` 优先；macOS `~/Library/Application Support/pappus`，Linux `~/.config/pappus`。
+
+## GUI（M2）
+
+```bash
+cd apps/pappus-gui
+npm install
+npm run tauri dev
+```
+
+首次运行需先配置 sing-box 路径：CLI 执行
+`pappus servers add ...` 与配置文件中的 `singbox_bin` 字段。
 
 ## 许可证
 

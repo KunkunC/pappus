@@ -1230,7 +1230,7 @@ git commit -m "feat(gui): server management UI with add/edit/delete/select/ping"
 - Consumes: `useAppStore`（`logs`、`refreshLogs`、`clearLogs`、`toggleProxy`、`proxy_enabled`、`mode`、`backend_status`）
 - Produces: 日志页 + 状态栏；M2 收尾门禁与 README 更新
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `apps/pappus-gui/src/components/__tests__/LogsView.spec.ts`：
 
@@ -1255,12 +1255,12 @@ describe("LogsView", () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cd apps/pappus-gui && npm test`
 Expected: FAIL（LogsView 占位或逻辑缺失）
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `apps/pappus-gui/src/views/LogsView.vue`：
 
@@ -1372,7 +1372,7 @@ npm run tauri dev
 `pappus servers add ...` 与配置文件中的 `singbox_bin` 字段。
 ```
 
-- [ ] **Step 4: 门禁与真机构建**
+- [x] **Step 4: 门禁与真机构建**
 
 Run: `cd apps/pappus-gui && npm test && npm run build`；workspace 门禁；最后：
 
@@ -1385,7 +1385,7 @@ npx tauri build --debug --no-bundle
 
 Expected: 全部 PASS；`src-tauri/target/debug/pappus-gui` 可执行文件生成
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -1396,9 +1396,9 @@ git commit -m "feat(gui): logs view, proxy toggle status bar and M2 polish"
 
 ## M2 完成标准（对照需求文档/PRD）
 
-- [ ] `apps/pappus-gui` 可 `npm run dev` 启动；`npx tauri build --debug --no-bundle` 在 macOS arm64 通过
-- [ ] 服务器页：列表、添加（手动表单）、编辑、删除、选中、延迟测试
-- [ ] 状态栏：代理开关（调用 core 启停 sing-box）、模式与后端状态显示
-- [ ] 日志页：实时刷新、过滤、清空、复制
-- [ ] 前端组件测试 + `vue-tsc` 类型检查全绿；core/CLI 既有测试不受影响
-- [ ] GUI 不直接读写配置文件，全部经由 core
+- [x] `apps/pappus-gui` 可 `npm run dev` 启动；`npx tauri build --debug --no-bundle` 在 macOS arm64 通过
+- [x] 服务器页：列表、添加（手动表单）、编辑、删除、选中、延迟测试
+- [x] 状态栏：代理开关（调用 core 启停 sing-box）、模式与后端状态显示
+- [x] 日志页：实时刷新、过滤、清空、复制
+- [x] 前端组件测试 + `vue-tsc` 类型检查全绿；core/CLI 既有测试不受影响
+- [x] GUI 不直接读写配置文件，全部经由 core
