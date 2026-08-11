@@ -9,6 +9,15 @@ M1–M4 已就绪，首发功能完成：
 菜单栏托盘常驻、设置页与中英双语、订阅管理（URL 拉取/解析/刷新）、二维码生成/扫码导入、
 延迟测试（单节点 + Test All），以及 macOS dmg / Linux deb + AppImage 打包与 CI 产物。
 
+## v1.1：开箱即用
+
+- sing-box 内核随包捆绑（当前锁定 **1.13.18**），安装即用，无需手动下载或配置路径
+- 两个平台各自携带对应架构的内核（macOS arm64 / Linux x86_64）
+- 设置页"关于"显示内核版本与架构；CLI 执行 `pappus status --json` 可查看
+- 外观支持「跟随系统 / 浅色 / 深色」三态，默认跟随系统，设置页即时切换并持久化
+
+构建时如需重新下载内核（需可访问 GitHub）：`bash scripts/ensure-singbox.sh`；国内网络可先 `export https_proxy=http://127.0.0.1:1087 http_proxy=http://127.0.0.1:1087`。
+
 ## 构建
 
 ```bash
