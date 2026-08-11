@@ -6,16 +6,30 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && bash ../../scripts/ensure-singbox.sh && mkdir -p resources/sing-box && cp ../../resources/sing-box/sing-box resources/sing-box/sing-box",
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "Pappus", "width": 900, "height": 640 }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pappus",
+        "width": 900,
+        "height": 640
+      }
+    ],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg"],
+    "targets": [
+      "dmg"
+    ],
+    "resources": [
+      "resources/sing-box/sing-box"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

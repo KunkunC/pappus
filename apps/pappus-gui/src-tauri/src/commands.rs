@@ -1,4 +1,5 @@
 use base64::Engine as _;
+use pappus_core::backend::binary::{kernel_info, resolve_singbox_bin, KernelInfo};
 use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::config_path;
@@ -54,6 +55,7 @@ pub struct StateView {
     pub proxy_enabled: bool,
     pub backend_status: String,
     pub singbox_bin: Option<String>,
+    pub kernel: Option<KernelInfo>,
 }
 
 fn load_cfg() -> Result<AppConfig, String> {
@@ -75,6 +77,13 @@ fn gfwlist_path(app: &AppHandle) -> Option<PathBuf> {
         .ok()
 }
 
+fn bundled_bin(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .resolve("resources/sing-box/sing-box", BaseDirectory::Resource)
+        .ok()
+        .filter(|p| p.exists())
+}
+
 fn load_gfw_domains(path: &Option<PathBuf>) -> Vec<String> {
     path.as_ref()
         .and_then(|p| pappus_core::pac::load_gfwlist(p).ok())
@@ -83,9 +92,15 @@ fn load_gfw_domains(path: &Option<PathBuf>) -> Vec<String> {
 }
 
 #[tauri::command]
-pub async fn get_state(state: State<'_, AppState>) -> Result<StateView, String> {
+pub async fn get_state(state: State<'_, AppState>, app: AppHandle) -> Result<StateView, String> {
     let cfg = load_cfg()?;
     let manager = state.manager.lock().await;
+    let kernel = resolve_singbox_bin(
+        cfg.singbox_bin.clone().map(PathBuf::from),
+        bundled_bin(&app),
+    )
+    .and_then(|bin| kernel_info(&bin, "bundled"))
+    .ok();
     Ok(StateView {
         servers: cfg.servers.clone(),
         subscriptions: cfg.subscriptions.clone(),
@@ -99,6 +114,7 @@ pub async fn get_state(state: State<'_, AppState>) -> Result<StateView, String> 
         }
         .into(),
         singbox_bin: cfg.singbox_bin.clone(),
+        kernel,
     })
 }
 
@@ -242,9 +258,11 @@ pub async fn set_proxy_enabled(
             return Ok(());
         }
         let cfg = load_cfg()?;
-        let bin = bin
-            .or_else(|| cfg.singbox_bin.clone())
-            .ok_or_else(|| "singbox binary not configured".to_string())?;
+        let resolved = resolve_singbox_bin(
+            bin.or_else(|| cfg.singbox_bin.clone()).map(PathBuf::from),
+            bundled_bin(&app),
+        )
+        .map_err(|_| "sing-box kernel not found; please use the bundled app".to_string())?;
         let mut pac_guard = state.pac.lock().await;
         if cfg.mode == ProxyMode::Pac && pac_guard.is_none() {
             let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
@@ -261,7 +279,7 @@ pub async fn set_proxy_enabled(
         drop(pac_guard);
         let sb_cfg = build_singbox_config(&cfg).map_err(|e| e.to_string())?;
         manager
-            .start(&PathBuf::from(bin), &sb_cfg)
+            .start(&resolved, &sb_cfg)
             .await
             .map_err(|e| e.to_string())?;
         let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
