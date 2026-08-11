@@ -698,7 +698,7 @@ describe("app store", () => {
 
   it("load() 填充服务器与状态", async () => {
     vi.mocked(invoke).mockResolvedValueOnce({
-      servers: [{ id: "1", type_: "trojan", name: "demo", host: "h", port: 443, password: "p", cipher: null, sni: null, udp: true }],
+      servers: [{ id: "1", type: "trojan", name: "demo", host: "h", port: 443, password: "p", cipher: null, sni: null, udp: true }],
       selected_server: "1",
       mode: "manual",
       proxy_enabled: false,
@@ -735,7 +735,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export interface Server {
   id: string;
-  type_: "trojan" | "shadowsocks";
+  type: "trojan" | "shadowsocks";
   name: string;
   host: string;
   port: number;
@@ -937,7 +937,7 @@ import ServerItem from "../ServerItem.vue";
 import type { Server } from "../../api";
 
 const server: Server = {
-  id: "1", type_: "trojan", name: "demo", host: "example.com",
+  id: "1", type: "trojan", name: "demo", host: "example.com",
   port: 443, password: "pw", cipher: null, sni: "cdn.example.com", udp: true,
 };
 
@@ -975,7 +975,7 @@ describe("AddServerModal", () => {
     await wrapper.find("form").trigger("submit.prevent");
     const saved = wrapper.emitted("save")![0][0] as any;
     expect(saved.name).toBe("demo");
-    expect(saved.type_).toBe("trojan");
+    expect(saved.type).toBe("trojan");
   });
 });
 ```
@@ -1007,7 +1007,7 @@ const emit = defineEmits<{
     <button class="select" data-test="select" @click="emit('select', server.id)">
       {{ server.name }}
     </button>
-    <span class="meta">{{ server.type_ }} · {{ server.host }}:{{ server.port }}</span>
+    <span class="meta">{{ server.type }} · {{ server.host }}:{{ server.port }}</span>
     <span class="actions">
       <button @click="emit('test', server.id)">Ping</button>
       <button @click="emit('edit', server)">Edit</button>
@@ -1050,7 +1050,7 @@ watch(
   () => {
     if (!props.open) return;
     const e = props.editing;
-    form.type_ = e?.type_ ?? "trojan";
+    form.type_ = e?.type ?? "trojan";
     form.name = e?.name ?? "";
     form.host = e?.host ?? "";
     form.port = e?.port ?? 443;
@@ -1078,7 +1078,7 @@ function submit() {
   if (!validate()) return;
   emit("save", {
     id: props.editing?.id ?? "",
-    type_: form.type_,
+    type: form.type_,
     name: form.name.trim(),
     host: form.host.trim(),
     port: form.port,
@@ -1402,3 +1402,13 @@ git commit -m "feat(gui): logs view, proxy toggle status bar and M2 polish"
 - [x] 日志页：实时刷新、过滤、清空、复制
 - [x] 前端组件测试 + `vue-tsc` 类型检查全绿；core/CLI 既有测试不受影响
 - [x] GUI 不直接读写配置文件，全部经由 core
+
+## 执行记录（2026-08-11）
+
+- Task 1 `ae91742`、Task 2 `c7818ca`、Task 3 `19e0cda`、Task 4 `19083d0`、Task 5 `1b2d913`、Task 6 `6659355`，计划文档收尾 `5e3fe36`
+- 门禁全绿：前端 vitest 6 用例 + `vue-tsc`/vite 构建；workspace `cargo test`（core 28 + cli 3 + smoke 1）/ clippy / fmt；src-tauri 独立 clippy/fmt；`npx tauri build --debug --no-bundle` 产出 macOS arm64 可执行文件（约 28MB）
+- 已接受的实现偏差：
+  1. **MSRV 锁定**：tauri 传递依赖（darling、serde_with、time、plist）最新版要求 rustc 1.88，本机为 1.87；已将 `src-tauri/Cargo.lock` 锁定到兼容 1.87 的版本
+  2. **serde 字段契约**：Rust 端 `Server` 经 `#[serde(rename = "type")]` 序列化为 `type`，前端 API/组件统一使用 `type`（表单内部状态仍用 `type_`），确保 Tauri invoke 反序列化一致
+  3. **历史清理**：早期提交误入 `src-tauri/target/`（约 900MB），已重写本地未推送历史移除，`.gitignore` 覆盖 `target/` 与 `gen/`，`.git` 体积恢复正常
+- 遗留事项：`bundle.active=false`（图标与打包配置在 M4 处理）
