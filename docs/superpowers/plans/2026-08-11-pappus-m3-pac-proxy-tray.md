@@ -1334,3 +1334,10 @@ git commit -m "feat(gui): tray menu, hide-on-close and M3 polish"
 - [x] 设置页：模式/端口/监听/UDP/GFWList/用户规则/语言/日志级别，保存即时生效
 - [x] i18n：中英 key 一致，切换即时生效
 - [x] CLI `proxy apply/clear` 可用；`run` 集成 ProxyRuntime
+
+## 执行记录（2026-08-11）
+
+- Task 1 `ef87a65`（PAC 规则/生成/本地服务 + GFWList 快照）、Task 2 `0cfb035`（系统代理抽象）、Task 3 `760d074`（ProxyRuntime + CLI proxy 命令）、Task 4 `553c18d`（i18n）、Task 5 `5557f41`（设置页与联动）、Task 6 `9a02b94`（托盘 + 收尾），交付物同步 `3577bba`
+- 门禁全绿：workspace `cargo test`（core 39 + CLI 4 + smoke 1）/ clippy / fmt；GUI vitest 8 用例 + `npm run build`；src-tauri clippy/fmt；`npx tauri build --debug --no-bundle` 产出 macOS arm64 可执行文件（约 30MB）
+- CLI 冒烟：`proxy apply --mode pac --dry-run` 输出正确的 networksetup PAC 命令；`proxy clear --dry-run` 输出还原命令
+- 无计划外偏差；GFWList 快照 `resources/gfwlist.txt`（约 97KB base64）已随仓库提交
