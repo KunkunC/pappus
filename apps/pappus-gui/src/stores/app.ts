@@ -46,6 +46,9 @@ export const useAppStore = defineStore("app", {
       await api.selectServer(id);
       this.selected_server = id;
     },
+    async testLatency(id: string) {
+      return api.testLatency(id);
+    },
     async toggleProxy(enabled: boolean, bin?: string | null) {
       await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
       this.proxy_enabled = enabled;

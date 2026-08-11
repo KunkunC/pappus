@@ -926,7 +926,7 @@ git commit -m "feat(gui): typed api, pinia store, router and app layout"
 - Consumes: `useAppStore`、`api.Server`
 - Produces: 服务器页（列表、添加弹窗、编辑/删除/选中/延迟测试按钮）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `apps/pappus-gui/src/components/__tests__/ServerItem.spec.ts`：
 
@@ -980,12 +980,12 @@ describe("AddServerModal", () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cd apps/pappus-gui && npm test`
 Expected: FAIL（组件不存在）
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `apps/pappus-gui/src/components/ServerItem.vue`：
 
@@ -1206,12 +1206,12 @@ async testLatency(id: string) {
 },
 ```
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cd apps/pappus-gui && npm test`、`npm run build`；再跑 workspace 门禁
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
