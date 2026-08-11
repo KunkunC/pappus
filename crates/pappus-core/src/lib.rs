@@ -4,6 +4,7 @@ pub mod logging;
 pub mod pac;
 pub mod server;
 pub mod share_link;
+pub mod system_proxy;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
