@@ -79,9 +79,11 @@ function latencyText(latency: number | string): string {
   padding: 5px 10px;
   font-size: 13px;
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--text);
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
   transition: background var(--transition), color var(--transition);
 }
-.icon-btn:hover { background: var(--accent-soft); color: var(--accent); }
+.icon-btn:hover { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .icon-btn.danger:hover { background: rgba(255, 69, 58, 0.12); color: #ff453a; }
 </style>

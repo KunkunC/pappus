@@ -6,6 +6,7 @@ import { applyTheme } from "../theme";
 interface AppStoreState extends AppState {
   logs: string[];
   loading: boolean;
+  error: string | null;
   settings: Settings | null;
   latencyById: Record<string, number | "…" | "timeout">;
 }
@@ -22,6 +23,7 @@ export const useAppStore = defineStore("app", {
     kernel: null,
     logs: [],
     loading: false,
+    error: null,
     settings: null,
     latencyById: {},
   }),
@@ -77,9 +79,17 @@ export const useAppStore = defineStore("app", {
       return api.testLatency(id);
     },
     async toggleProxy(enabled: boolean, bin?: string | null) {
-      await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
-      this.proxy_enabled = enabled;
-      this.backend_status = enabled ? "running" : "stopped";
+      this.error = null;
+      try {
+        await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
+        this.proxy_enabled = enabled;
+        this.backend_status = enabled ? "running" : "stopped";
+      } catch (e) {
+        this.error = String(e);
+        throw e;
+      } finally {
+        await this.refreshLogs();
+      }
     },
     async refreshLogs() {
       this.logs = await api.getLogs(500);

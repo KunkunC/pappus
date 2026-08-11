@@ -3,7 +3,8 @@ use pappus_core::backend::binary::{kernel_info, resolve_singbox_bin};
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::model::{ProxyMode, Server, ServerType, Subscription};
 use pappus_core::config::store::ConfigStore;
-use pappus_core::config::{config_path, lock_path};
+use pappus_core::config::{config_dir, config_path, lock_path};
+use pappus_core::logging::init_logging;
 use pappus_core::qrcode::{decode_qrcode_png, generate_qrcode_png};
 use pappus_core::runtime::{endpoints_from_cfg, ProxyRuntime};
 use pappus_core::server::{add_server, remove_server, update_server};
@@ -437,6 +438,7 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
         Ok(v) => v,
         Err(e) => return fail("config", e.to_string()),
     };
+    let _log_handle = init_logging(&cfg.logs, &config_dir().join("logs"));
     let bin = match resolve_singbox_bin(
         singbox_bin.or_else(|| cfg.singbox_bin.clone().map(PathBuf::from)),
         bundled_bin_path(),

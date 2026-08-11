@@ -38,6 +38,7 @@ fn main() {
             commands::capture_qrcode,
             commands::get_logs,
             commands::clear_logs,
+            commands::parse_share_link,
             commands::set_locale,
             commands::get_settings,
             commands::update_settings,

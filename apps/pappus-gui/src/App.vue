@@ -72,6 +72,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="status-card">
+        <p v-if="store.error" class="error-banner">{{ store.error }}</p>
         <label class="switch-row">
           <span>{{ t("status.proxy") }}</span>
           <span class="switch">
@@ -87,7 +88,9 @@ onUnmounted(() => {
           <span class="dot" :class="store.proxy_enabled ? 'on' : 'off'"></span>
           {{ store.proxy_enabled ? t("status.on") : t("status.off") }}
         </div>
-        <div class="status-line muted">{{ t("status.mode") }}: {{ store.mode }}</div>
+        <div class="status-line muted">
+          {{ t("status.mode") }}: {{ t(`settings.modes.${store.mode}`) }}
+        </div>
         <div class="status-line muted">{{ t("status.backend") }}: {{ store.backend_status }}</div>
       </div>
     </aside>
@@ -191,5 +194,14 @@ onUnmounted(() => {
 .dot { width: 8px; height: 8px; border-radius: 50%; }
 .dot.on { background: #30d158; }
 .dot.off { background: #98989d; }
+.error-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 69, 58, 0.14);
+  color: #ff453a;
+  font-size: 12px;
+  word-break: break-word;
+}
 .content { flex: 1; overflow: auto; padding: 8px 16px 24px; }
 </style>

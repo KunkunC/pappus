@@ -22,6 +22,11 @@ export default {
     required: "Required",
     invalid: "Invalid",
     type: "Type",
+    tabManual: "Manual",
+    tabLink: "Share Link",
+    tabScan: "Scan QR",
+    shareLink: "Paste ss:// or trojan:// link",
+    parse: "Parse",
   },
   subscriptions: {
     title: "Subscriptions",

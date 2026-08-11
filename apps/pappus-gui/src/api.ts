@@ -55,6 +55,7 @@ export const api = {
   updateServer: (server: Server) => invoke<void>("update_server", { server }),
   removeServer: (id: string) => invoke<void>("remove_server", { id }),
   selectServer: (id: string) => invoke<void>("select_server", { id }),
+  parseShareLink: (text: string) => invoke<Server>("parse_share_link", { text }),
   setProxyEnabled: (enabled: boolean, bin: string | null) =>
     invoke<void>("set_proxy_enabled", { enabled, bin }),
   testLatency: (id: string) => invoke<number>("test_latency", { id }),

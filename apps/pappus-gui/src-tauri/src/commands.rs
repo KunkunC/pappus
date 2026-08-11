@@ -13,6 +13,7 @@ use pappus_core::server::{
     add_server as core_add_server, remove_server as core_remove_server,
     select_server as core_select_server, update_server as core_update_server,
 };
+use pappus_core::share_link::parse_share_link as core_parse_share_link;
 use pappus_core::subscription::{fetch_subscription, merge_nodes};
 use pappus_core::system_proxy::default_proxy;
 use serde::{Deserialize, Serialize};
@@ -258,6 +259,7 @@ pub async fn set_proxy_enabled(
         if manager.is_running() {
             return Ok(());
         }
+        tracing::info!("proxy enable requested");
         let cfg = load_cfg()?;
         let resolved = resolve_singbox_bin(
             bin.or_else(|| cfg.singbox_bin.clone()).map(PathBuf::from),
@@ -279,19 +281,23 @@ pub async fn set_proxy_enabled(
         }
         drop(pac_guard);
         let sb_cfg = build_singbox_config(&cfg).map_err(|e| e.to_string())?;
-        manager
-            .start(&resolved, &sb_cfg)
-            .await
-            .map_err(|e| e.to_string())?;
+        manager.start(&resolved, &sb_cfg).await.map_err(|e| {
+            tracing::error!("sing-box start failed: {e}");
+            e.to_string()
+        })?;
+        tracing::info!("sing-box started");
         let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
         if let Ok(proxy) = default_proxy() {
-            proxy
-                .apply(&cfg.mode, &endpoints)
-                .map_err(|e| e.to_string())?;
+            proxy.apply(&cfg.mode, &endpoints).map_err(|e| {
+                tracing::error!("system proxy apply failed: {e}");
+                e.to_string()
+            })?;
         }
         Ok(())
     } else {
+        tracing::info!("proxy disable requested");
         manager.stop().await.map_err(|e| e.to_string())?;
+        tracing::info!("sing-box stopped");
         if let Ok(proxy) = default_proxy() {
             let _ = proxy.clear();
         }
@@ -301,6 +307,11 @@ pub async fn set_proxy_enabled(
         }
         Ok(())
     }
+}
+
+#[tauri::command]
+pub async fn parse_share_link(text: String) -> Result<Server, String> {
+    core_parse_share_link(&text).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

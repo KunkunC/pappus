@@ -2,8 +2,10 @@ use fs2::FileExt;
 use serde_json::Value;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 use thiserror::Error;
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
@@ -69,18 +71,24 @@ impl CoreManager {
         }
         let cfg_path = Self::temp_config_path();
         std::fs::write(&cfg_path, serde_json::to_vec(config)?)?;
-        let child = Command::new(bin)
+        tracing::info!(bin = %bin.display(), "starting sing-box");
+        let mut child = Command::new(bin)
             .arg("run")
             .arg("-c")
             .arg(&cfg_path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()?;
+        spawn_output_reader(child.stderr.take(), "sing-box");
+        let _ = child.stdout.take();
         self.child = Some(child);
         Ok(())
     }
 
     pub async fn stop(&mut self) -> Result<(), ProcessError> {
         if let Some(mut child) = self.child.take() {
+            tracing::info!("stopping sing-box");
             let _ = child.kill().await;
             let _ = child.wait().await;
         }
@@ -108,6 +116,7 @@ impl CoreManager {
             };
             self.child = None;
             let code = exit.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+            tracing::warn!(code, "sing-box exited");
             if *stop.borrow() {
                 return Ok(());
             }
@@ -122,6 +131,26 @@ impl CoreManager {
             tokio::time::sleep(Duration::from_secs(1 << (self.restarts.len() - 1))).await;
         }
     }
+}
+
+fn spawn_output_reader(pipe: Option<tokio::process::ChildStderr>, tag: &'static str) {
+    let Some(stderr) = pipe else {
+        return;
+    };
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let line = line.trim().to_string();
+            if line.is_empty() {
+                continue;
+            }
+            if line.contains("FATAL") || line.contains("ERROR") {
+                tracing::error!("[{tag}] {line}");
+            } else {
+                tracing::info!("[{tag}] {line}");
+            }
+        }
+    });
 }
 
 impl Default for CoreManager {

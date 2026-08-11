@@ -22,6 +22,11 @@ export default {
     required: "必填",
     invalid: "无效",
     type: "类型",
+    tabManual: "手动",
+    tabLink: "分享链接",
+    tabScan: "扫码",
+    shareLink: "粘贴 ss:// 或 trojan:// 链接",
+    parse: "解析",
   },
   subscriptions: {
     title: "订阅",
@@ -52,7 +57,7 @@ export default {
   settings: {
     title: "设置",
     mode: "代理模式",
-    modes: { global: "全局", pac: "PAC", manual: "手动" },
+    modes: { manual: "本地", pac: "PAC", global: "全局" },
     mixedPort: "混合端口",
     pacPort: "PAC 端口",
     listen: "监听地址",
