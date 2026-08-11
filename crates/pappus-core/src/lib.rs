@@ -1,5 +1,6 @@
 pub mod backend;
 pub mod config;
+pub mod logging;
 pub mod server;
 pub mod share_link;
 
