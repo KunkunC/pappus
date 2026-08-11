@@ -948,8 +948,16 @@ git commit -m "feat: packaging, icons, CI bundles and M4 polish"
 
 ## M4 完成标准（对照需求文档/PRD）
 
-- [ ] 订阅：CLI 与 GUI 均可添加/刷新/删除；解析纯文本与 base64 订阅；刷新失败保留旧节点
-- [ ] 二维码：生成 PNG（CLI 文件 + GUI dataURL）；解码（文件导入 + 相机帧）且字段一致
-- [ ] 延迟：列表展示、单节点测试、Test All
-- [ ] 打包：macOS dmg 本机构建通过；Linux deb/AppImage 由 CI 矩阵构建；图标集生成
-- [ ] 验收：M1–M4 全量测试与门禁通过，README 更新
+- [x] 订阅：CLI 与 GUI 均可添加/刷新/删除；解析纯文本与 base64 订阅；刷新失败保留旧节点
+- [x] 二维码：生成 PNG（CLI 文件 + GUI dataURL）；解码（文件导入 + 相机帧）且字段一致
+- [x] 延迟：列表展示、单节点测试、Test All
+- [x] 打包：macOS dmg 本机构建通过；Linux deb/AppImage 由 CI 矩阵构建；图标集生成
+- [x] 验收：M1–M4 全量测试与门禁通过，README 更新
+
+## 执行记录（2026-08-11）
+
+- Task 1 `226c978`（订阅拉取/解析/合并）、Task 2 `86b45b3`（二维码生成/解码）、Task 3 `2b5307c`（CLI subscription/qr）、Task 4 `e437200`（GUI 订阅页）、Task 5 `bceca7f`（QrModal + 延迟完善）、Task 6 `0faa2fd`（图标/打包/CI）
+- 门禁全绿：workspace `cargo test`（core 47 + CLI 6 + smoke 1）/ clippy / fmt；GUI vitest 10 用例 + `npm run build`；src-tauri clippy/fmt；`npx tauri build --bundles dmg` 产出 [pappus_0.1.0_aarch64.dmg]（约 8MB，已挂载验证：app 结构、icon.icns、bundle identifier 正确）
+- CLI 冒烟：`subscription add/list` 正常；`qr generate` → `qr decode` 字段一致（shadowsocks 类型）
+- 环境适配：`image` 锁定 0.25.8（0.25.10 要求 rustc 1.88，项目固定 1.87），workspace 与 src-tauri 两个锁文件同步
+- Linux deb/AppImage 由 CI 矩阵构建（推送远端后可在 Actions artifacts 下载）
