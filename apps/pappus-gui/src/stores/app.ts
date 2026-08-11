@@ -1,0 +1,62 @@
+import { defineStore } from "pinia";
+import { api, type AppState, type Server } from "../api";
+
+interface AppStoreState extends AppState {
+  logs: string[];
+  loading: boolean;
+}
+
+export const useAppStore = defineStore("app", {
+  state: (): AppStoreState => ({
+    servers: [],
+    selected_server: null,
+    mode: "manual",
+    proxy_enabled: false,
+    backend_status: "stopped",
+    singbox_bin: null,
+    logs: [],
+    loading: false,
+  }),
+  actions: {
+    async load() {
+      this.loading = true;
+      try {
+        const state = await api.getState();
+        Object.assign(this, state);
+      } finally {
+        this.loading = false;
+      }
+    },
+    async addServer(server: Server) {
+      const saved = await api.addServer(server);
+      this.servers.push(saved);
+      if (!this.selected_server) this.selected_server = saved.id;
+    },
+    async updateServer(server: Server) {
+      await api.updateServer(server);
+      const idx = this.servers.findIndex((s) => s.id === server.id);
+      if (idx >= 0) this.servers[idx] = server;
+    },
+    async removeServer(id: string) {
+      await api.removeServer(id);
+      this.servers = this.servers.filter((s) => s.id !== id);
+      if (this.selected_server === id) this.selected_server = null;
+    },
+    async selectServer(id: string) {
+      await api.selectServer(id);
+      this.selected_server = id;
+    },
+    async toggleProxy(enabled: boolean, bin?: string | null) {
+      await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
+      this.proxy_enabled = enabled;
+      this.backend_status = enabled ? "running" : "stopped";
+    },
+    async refreshLogs() {
+      this.logs = await api.getLogs(500);
+    },
+    async clearLogs() {
+      await api.clearLogs();
+      this.logs = [];
+    },
+  },
+});

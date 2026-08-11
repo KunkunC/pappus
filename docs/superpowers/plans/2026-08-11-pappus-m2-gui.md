@@ -675,7 +675,7 @@ git commit -m "feat(gui): tauri commands for state, servers, proxy and logs"
 - Consumes: `@tauri-apps/api/core.invoke`、commands（Task 3）
 - Produces: `api.ts` 全部类型化函数；`stores/app.ts` 的 `useAppStore`（`load`、`addServer`、`updateServer`、`removeServer`、`selectServer`、`toggleProxy`、`refreshLogs`、`clearLogs`）
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `apps/pappus-gui/src/components/__tests__/store.spec.ts`：
 
@@ -721,12 +721,12 @@ describe("app store", () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cd apps/pappus-gui && npm test`
 Expected: FAIL（store/api 不存在）
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `apps/pappus-gui/src/api.ts`：
 
@@ -903,12 +903,12 @@ import { RouterLink, RouterView } from "vue-router";
 </style>
 ```
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cd apps/pappus-gui && npm test`、`npm run build`；再跑 workspace 门禁
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A

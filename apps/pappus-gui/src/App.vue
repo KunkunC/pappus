@@ -1,10 +1,21 @@
+<script setup lang="ts">
+import { RouterLink, RouterView } from "vue-router";
+</script>
+
 <template>
-  <main class="app">
-    <h1>Pappus</h1>
-    <p>GUI 骨架已就绪</p>
-  </main>
+  <div class="layout">
+    <nav class="nav">
+      <RouterLink to="/servers">Servers</RouterLink>
+      <RouterLink to="/logs">Logs</RouterLink>
+    </nav>
+    <main class="content">
+      <RouterView />
+    </main>
+  </div>
 </template>
 
 <style scoped>
-.app { font-family: system-ui, sans-serif; padding: 24px; }
+.layout { display: flex; height: 100vh; font-family: system-ui, sans-serif; }
+.nav { width: 160px; border-right: 1px solid #ddd; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.content { flex: 1; padding: 16px; overflow: auto; }
 </style>
