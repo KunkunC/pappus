@@ -90,3 +90,68 @@ fn proxy_dry_run_prints_commands() {
         .assert()
         .success();
 }
+
+#[test]
+fn subscription_add_list_remove() {
+    let dir = tempfile::tempdir().unwrap();
+    bin(dir.path())
+        .args(["subscription", "add", "sub", "http://127.0.0.1:1/sub"])
+        .assert()
+        .success();
+    let list = bin(dir.path())
+        .args(["subscription", "list", "--json"])
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert!(v["data"]["subscriptions"][0]["name"] == "sub");
+    let id = v["data"]["subscriptions"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    bin(dir.path())
+        .args(["subscription", "remove", &id])
+        .assert()
+        .success();
+    let list2 = bin(dir.path())
+        .args(["subscription", "list", "--json"])
+        .output()
+        .unwrap();
+    let v2: serde_json::Value = serde_json::from_slice(&list2.stdout).unwrap();
+    assert_eq!(v2["data"]["subscriptions"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn qr_generate_and_decode_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("qr.png");
+    bin(dir.path())
+        .args([
+            "servers",
+            "add",
+            "shadowsocks",
+            "demo",
+            "1.2.3.4",
+            "8388",
+            "pwd",
+            "--cipher",
+            "aes-256-gcm",
+        ])
+        .assert()
+        .success();
+    let list = bin(dir.path())
+        .args(["servers", "list", "--json"])
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    let id = v["data"]["servers"][0]["id"].as_str().unwrap().to_string();
+    bin(dir.path())
+        .args(["qr", "generate", &id, "--output", out.to_str().unwrap()])
+        .assert()
+        .success();
+    assert!(out.exists());
+    bin(dir.path())
+        .args(["qr", "decode", out.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1.2.3.4"));
+}

@@ -1,10 +1,12 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use pappus_core::backend::manager::CoreManager;
-use pappus_core::config::model::{ProxyMode, Server, ServerType};
+use pappus_core::config::model::{ProxyMode, Server, ServerType, Subscription};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::config::{config_path, lock_path};
+use pappus_core::qrcode::{decode_qrcode_png, generate_qrcode_png};
 use pappus_core::runtime::{endpoints_from_cfg, ProxyRuntime};
 use pappus_core::server::{add_server, remove_server, update_server};
+use pappus_core::subscription::{fetch_subscription, merge_nodes};
 use pappus_core::system_proxy::{
     default_proxy, detect, gsettings_proxy_pairs, kde_proxy_pairs, macos_active_service,
     macos_clear_commands, macos_set_proxy_commands, Endpoints, SystemProxyKind,
@@ -12,7 +14,9 @@ use pappus_core::system_proxy::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::time::Duration;
 use tokio::sync::watch;
+use uuid::Uuid;
 
 #[derive(Parser)]
 #[command(
@@ -50,6 +54,14 @@ enum Commands {
     Proxy {
         #[command(subcommand)]
         cmd: ProxyCmd,
+    },
+    Subscription {
+        #[command(subcommand)]
+        cmd: SubscriptionCmd,
+    },
+    Qr {
+        #[command(subcommand)]
+        cmd: QrCmd,
     },
 }
 
@@ -151,6 +163,40 @@ enum ProxyCmd {
     },
 }
 
+#[derive(Subcommand)]
+enum SubscriptionCmd {
+    Add {
+        name: String,
+        url: String,
+    },
+    List {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    Refresh {
+        id: String,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    Remove {
+        id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum QrCmd {
+    Generate {
+        id: String,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    Decode {
+        path: PathBuf,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+}
+
 #[derive(Serialize)]
 struct CliResult {
     ok: bool,
@@ -212,6 +258,8 @@ fn main() {
         Commands::Servers { cmd } => servers_cmd(cmd),
         Commands::Run { singbox_bin } => run_cmd(singbox_bin),
         Commands::Proxy { cmd } => proxy_cmd(cmd),
+        Commands::Subscription { cmd } => subscription_cmd(cmd),
+        Commands::Qr { cmd } => qr_cmd(cmd),
     };
     print_result(result);
 }
@@ -495,6 +543,113 @@ fn proxy_cmd(cmd: ProxyCmd) -> CliResult {
                 Ok(()) => ok(json!({ "cleared": true })),
                 Err(e) => fail("proxy", e.to_string()),
             }
+        }
+    }
+}
+
+fn subscription_cmd(cmd: SubscriptionCmd) -> CliResult {
+    let (store, mut cfg) = match load() {
+        Ok(v) => v,
+        Err(e) => return fail("config", e.to_string()),
+    };
+    match cmd {
+        SubscriptionCmd::Add { name, url } => {
+            let sub = Subscription {
+                id: Uuid::new_v4().to_string(),
+                name,
+                url,
+                nodes: Vec::new(),
+                updated_at: None,
+            };
+            cfg.subscriptions.push(sub.clone());
+            if let Err(e) = store.save(&cfg) {
+                return fail("config", e.to_string());
+            }
+            ok(json!({ "id": sub.id, "name": sub.name, "url": sub.url }))
+        }
+        SubscriptionCmd::List { json } => {
+            let _ = json;
+            let subscriptions: Vec<Value> = cfg
+                .subscriptions
+                .iter()
+                .map(|s| {
+                    json!({
+                        "id": s.id,
+                        "name": s.name,
+                        "url": s.url,
+                        "nodes": s.nodes.len(),
+                        "updated_at": s.updated_at,
+                    })
+                })
+                .collect();
+            ok(json!({ "subscriptions": subscriptions }))
+        }
+        SubscriptionCmd::Refresh { id, json } => {
+            let _ = json;
+            let idx = match cfg.subscriptions.iter().position(|s| s.id == id) {
+                Some(i) => i,
+                None => return fail("subscription", format!("subscription not found: {id}")),
+            };
+            let url = cfg.subscriptions[idx].url.clone();
+            let rt = match tokio::runtime::Runtime::new() {
+                Ok(rt) => rt,
+                Err(e) => return fail("runtime", e.to_string()),
+            };
+            let nodes = match rt.block_on(fetch_subscription(&url, Duration::from_secs(10))) {
+                Ok(nodes) => nodes,
+                Err(e) => return fail("subscription", e.to_string()),
+            };
+            merge_nodes(&mut cfg.subscriptions[idx], nodes.clone());
+            if let Err(e) = store.save(&cfg) {
+                return fail("config", e.to_string());
+            }
+            ok(json!({ "id": id, "nodes": nodes.len() }))
+        }
+        SubscriptionCmd::Remove { id } => {
+            let before = cfg.subscriptions.len();
+            cfg.subscriptions.retain(|s| s.id != id);
+            if cfg.subscriptions.len() == before {
+                return fail("subscription", format!("subscription not found: {id}"));
+            }
+            if let Err(e) = store.save(&cfg) {
+                return fail("config", e.to_string());
+            }
+            ok(json!({ "removed": id }))
+        }
+    }
+}
+
+fn qr_cmd(cmd: QrCmd) -> CliResult {
+    let (_, cfg) = match load() {
+        Ok(v) => v,
+        Err(e) => return fail("config", e.to_string()),
+    };
+    match cmd {
+        QrCmd::Generate { id, output } => {
+            let server = match cfg.servers.iter().find(|s| s.id == id) {
+                Some(s) => s,
+                None => return fail("server", format!("server not found: {id}")),
+            };
+            let png = match generate_qrcode_png(server) {
+                Ok(png) => png,
+                Err(e) => return fail("qr", e.to_string()),
+            };
+            if let Err(e) = std::fs::write(&output, png) {
+                return fail("io", e.to_string());
+            }
+            ok(json!({ "output": output.to_string_lossy() }))
+        }
+        QrCmd::Decode { path, json } => {
+            let _ = json;
+            let bytes = match std::fs::read(&path) {
+                Ok(b) => b,
+                Err(e) => return fail("io", e.to_string()),
+            };
+            let server = match decode_qrcode_png(&bytes) {
+                Ok(s) => s,
+                Err(e) => return fail("qr", e.to_string()),
+            };
+            ok(json!(server))
         }
     }
 }
