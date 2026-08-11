@@ -14,3 +14,11 @@ pub fn config_dir() -> PathBuf {
     let base = PathBuf::from(home).join(".config");
     base.join("pappus")
 }
+
+pub fn config_path() -> PathBuf {
+    config_dir().join("config.json")
+}
+
+pub fn lock_path() -> PathBuf {
+    config_dir().join("pappus.lock")
+}

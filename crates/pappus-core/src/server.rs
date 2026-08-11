@@ -37,6 +37,9 @@ pub fn add_server(cfg: &mut AppConfig, mut s: Server) -> Result<Server, ServerEr
     if s.id.is_empty() {
         s.id = Uuid::new_v4().to_string();
     }
+    if cfg.selected_server.is_none() {
+        cfg.selected_server = Some(s.id.clone());
+    }
     cfg.servers.push(s.clone());
     Ok(s)
 }
@@ -125,6 +128,7 @@ mod tests {
         let mut cfg = AppConfig::default();
         let s = add_server(&mut cfg, sample()).unwrap();
         assert!(!s.id.is_empty());
+        assert_eq!(cfg.selected_server.as_deref(), Some(s.id.as_str()));
         select_server(&mut cfg, &s.id).unwrap();
         assert_eq!(selected_server(&cfg).unwrap().id, s.id);
     }
