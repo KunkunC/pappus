@@ -271,6 +271,7 @@ fn run_osascript(script: &str) -> Result<(), SystemProxyError> {
         .output()
         .map_err(|e| SystemProxyError::CommandFailed(e.to_string()))?;
     if out.status.success() {
+        tracing::info!("system proxy set via osascript");
         Ok(())
     } else {
         let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -307,11 +308,13 @@ impl SystemProxy for MacSystemProxy {
 
 #[cfg(target_os = "macos")]
 fn run_privileged_or_osascript(script: &str) -> Result<(), SystemProxyError> {
-    match mac_privileged::run_script(script) {
+    // osascript 弹授权框对未签名应用最可靠；特权执行（会话级缓存）作为兜底
+    match run_osascript(script) {
         Ok(()) => Ok(()),
         Err(e) => {
-            tracing::warn!("privileged execution failed, falling back to osascript: {e}");
-            run_osascript(script)
+            tracing::warn!("osascript failed, trying privileged execution: {e}");
+            mac_privileged::run_script(script)
+                .map_err(|e| SystemProxyError::CommandFailed(format!("privileged exec: {e}")))
         }
     }
 }
