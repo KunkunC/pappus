@@ -99,6 +99,7 @@ pub struct AppConfig {
     pub subscriptions: Vec<Subscription>,
     pub pac: PacSettings,
     pub logs: LogSettings,
+    pub singbox_bin: Option<String>,
     pub i18n: String,
 }
 
@@ -113,6 +114,7 @@ impl Default for AppConfig {
             subscriptions: Vec::new(),
             pac: PacSettings::default(),
             logs: LogSettings::default(),
+            singbox_bin: None,
             i18n: "zh-CN".to_string(),
         }
     }

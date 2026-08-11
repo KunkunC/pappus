@@ -315,7 +315,7 @@ git commit -m "chore(gui): scaffold tauri 2 + vue 3 app"
 - Consumes: `config::model::AppConfig`、`logging::LogHandle`
 - Produces: `AppConfig.singbox_bin`；`LogHandle::clear()`；CLI `run [--singbox-bin <path>]`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `crates/pappus-core/src/config/store.rs` 测试追加：
 
@@ -356,12 +356,12 @@ fn run_without_bin_reports_config_error() {
 }
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cargo test -p pappus-core`、`cargo test -p pappus-cli`
 Expected: FAIL（字段/方法/命令不存在）
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `model.rs` 的 `AppConfig` 增加字段（放在 `logs` 之后）：
 
@@ -420,12 +420,12 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
 
 > 说明：`run_cmd` 其余逻辑（锁、配置生成、select 循环）保持不变，仅把入口参数从 `PathBuf` 改为 `Option<PathBuf>` 并解析最终 `bin`。
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cargo test --workspace`、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A

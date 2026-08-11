@@ -13,6 +13,14 @@ pub struct LogHandle {
     pub dir: PathBuf,
 }
 
+impl LogHandle {
+    pub fn clear(&self) {
+        if let Ok(mut ring) = self.ring.write() {
+            ring.clear();
+        }
+    }
+}
+
 pub fn redact(input: &str) -> String {
     let mut out = input.to_string();
     let mut start = 0;
@@ -220,5 +228,19 @@ mod tests {
             w.write_all(format!("line {i}\n").as_bytes()).unwrap();
         }
         assert_eq!(ring.read().unwrap().len(), 2000);
+    }
+
+    #[test]
+    fn clear_empties_ring() {
+        let ring = Arc::new(std::sync::RwLock::new(VecDeque::from(vec![
+            "a".into(),
+            "b".into(),
+        ])));
+        let handle = LogHandle {
+            ring: ring.clone(),
+            dir: std::env::temp_dir(),
+        };
+        handle.clear();
+        assert_eq!(ring.read().unwrap().len(), 0);
     }
 }

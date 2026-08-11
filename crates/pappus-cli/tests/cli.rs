@@ -66,3 +66,13 @@ fn run_with_missing_binary_fails() {
         .failure()
         .stdout(predicate::str::contains("No such file"));
 }
+
+#[test]
+fn run_without_bin_reports_config_error() {
+    let dir = tempfile::tempdir().unwrap();
+    bin(dir.path())
+        .args(["run"])
+        .assert()
+        .failure()
+        .stdout(predicate::str::contains("not configured"));
+}

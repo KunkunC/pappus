@@ -112,6 +112,19 @@ mod tests {
     }
 
     #[test]
+    fn singbox_bin_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.json"));
+        let mut cfg = AppConfig::default();
+        cfg.singbox_bin = Some("/opt/sing-box".into());
+        store.save(&cfg).unwrap();
+        assert_eq!(
+            store.load().unwrap().singbox_bin.as_deref(),
+            Some("/opt/sing-box")
+        );
+    }
+
+    #[test]
     fn config_dir_respects_env() {
         std::env::set_var("PAPPUS_CONFIG_DIR", "/tmp/pappus-test-dir");
         assert_eq!(

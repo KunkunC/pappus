@@ -25,7 +25,7 @@ struct Cli {
 enum Commands {
     Run {
         #[arg(long)]
-        singbox_bin: PathBuf,
+        singbox_bin: Option<PathBuf>,
     },
     Servers {
         #[command(subcommand)]
@@ -340,10 +340,17 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
     }
 }
 
-fn run_cmd(singbox_bin: PathBuf) -> CliResult {
+fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
     let (_, cfg) = match load() {
         Ok(v) => v,
         Err(e) => return fail("config", e.to_string()),
+    };
+    let bin = match singbox_bin {
+        Some(b) => b,
+        None => match cfg.singbox_bin.as_ref() {
+            Some(b) => PathBuf::from(b),
+            None => return fail("backend", "singbox binary not configured".into()),
+        },
     };
     let mut manager = CoreManager::new();
     if let Err(e) = manager.acquire_lock(&lock_path()) {
@@ -356,7 +363,7 @@ fn run_cmd(singbox_bin: PathBuf) -> CliResult {
     let (tx, rx) = watch::channel(false);
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(async move {
-        let supervise = manager.run_supervised(&singbox_bin, &sb_cfg, rx);
+        let supervise = manager.run_supervised(&bin, &sb_cfg, rx);
         tokio::pin!(supervise);
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
