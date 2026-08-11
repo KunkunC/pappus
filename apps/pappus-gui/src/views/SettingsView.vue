@@ -74,6 +74,7 @@ async function submit() {
             <option value="pac">{{ t("settings.modes.pac") }}</option>
             <option value="global">{{ t("settings.modes.global") }}</option>
           </select>
+          <span class="mode-hint">{{ t(`settings.modeHint.${form.mode}`) }}</span>
         </label>
         <div class="row">
           <label>
@@ -205,6 +206,7 @@ async function submit() {
 .settings-card input:focus,
 .settings-card select:focus,
 .settings-card textarea:focus { border-color: var(--accent); }
+.mode-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
 .actions { display: flex; align-items: center; gap: 8px; }
 .actions button {
   padding: 8px 18px;

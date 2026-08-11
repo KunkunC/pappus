@@ -1,7 +1,14 @@
 export default {
   app: { title: "Pappus" },
   nav: { servers: "Servers", subscriptions: "Subscriptions", logs: "Logs", settings: "Settings" },
-  status: { proxy: "Proxy", on: "ON", off: "OFF", mode: "Mode", backend: "Backend" },
+  status: {
+    proxy: "Proxy",
+    on: "ON",
+    off: "OFF",
+    mode: "Mode",
+    backend: "Backend",
+    localOnly: "Local proxy only",
+  },
   servers: {
     title: "Servers",
     add: "Add Server",
@@ -59,6 +66,11 @@ export default {
     title: "Settings",
     mode: "Proxy Mode",
     modes: { global: "Global", pac: "PAC", manual: "Manual" },
+    modeHint: {
+      manual: "Run local SOCKS/HTTP proxy only. System proxy untouched, no password needed.",
+      pac: "System proxy points to the local PAC service.",
+      global: "System proxy points to the local port; all traffic goes through proxy.",
+    },
     mixedPort: "Mixed Port",
     pacPort: "PAC Port",
     listen: "Listen Address",

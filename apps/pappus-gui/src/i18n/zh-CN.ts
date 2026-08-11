@@ -1,7 +1,14 @@
 export default {
   app: { title: "Pappus" },
   nav: { servers: "服务器", subscriptions: "订阅", logs: "日志", settings: "设置" },
-  status: { proxy: "代理", on: "开", off: "关", mode: "模式", backend: "内核" },
+  status: {
+    proxy: "代理",
+    on: "开",
+    off: "关",
+    mode: "模式",
+    backend: "内核",
+    localOnly: "仅本地代理",
+  },
   servers: {
     title: "服务器",
     add: "添加服务器",
@@ -59,6 +66,11 @@ export default {
     title: "设置",
     mode: "代理模式",
     modes: { manual: "本地", pac: "PAC", global: "全局" },
+    modeHint: {
+      manual: "仅运行本地 SOCKS/HTTP 代理，不修改系统代理、不影响内网、无需密码",
+      pac: "系统代理指向本地 PAC 服务，按规则分流",
+      global: "系统代理指向本地端口，全部流量走代理（需要授权）",
+    },
     mixedPort: "混合端口",
     pacPort: "PAC 端口",
     listen: "监听地址",

@@ -13,6 +13,7 @@ let unwatchTheme: (() => void) | undefined;
 
 onMounted(() => {
   store.load();
+  store.loadSettings();
   listen("tray-toggle-proxy", () => store.toggleProxy(!store.proxy_enabled)).then((u) =>
     unlisteners.push(u)
   );
@@ -91,6 +92,9 @@ onUnmounted(() => {
         </div>
         <div class="status-line muted">
           {{ t("status.mode") }}: {{ t(`settings.modes.${store.mode}`) }}
+        </div>
+        <div v-if="store.mode === 'manual'" class="status-line muted">
+          {{ t("status.localOnly") }} · 127.0.0.1:{{ store.settings?.mixedPort ?? 1080 }}
         </div>
         <div class="status-line muted">{{ t("status.backend") }}: {{ store.backend_status }}</div>
       </div>
