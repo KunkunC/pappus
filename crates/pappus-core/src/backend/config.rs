@@ -43,7 +43,7 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
         }),
     };
     Ok(json!({
-        "log": { "level": cfg.logs.level },
+        "log": { "level": "warn" },
         "inbounds": [{
             "type": "mixed",
             "tag": "mixed-in",
@@ -51,16 +51,7 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
             "listen_port": cfg.proxy.mixed_port
         }],
         "outbounds": [outbound],
-        "route": { "final": format!("server-{}", server.id) },
-        "dns": {
-            "servers": [{
-                "type": "tls",
-                "tag": "remote",
-                "server": "8.8.8.8",
-                "server_port": 853,
-                "detour": format!("server-{}", server.id)
-            }]
-        }
+        "route": { "final": format!("server-{}", server.id) }
     }))
 }
 
@@ -125,10 +116,8 @@ mod tests {
         let v = build_singbox_config(&cfg).unwrap();
         // sing-box 1.12+ mixed inbound 不再接受 udp 字段
         assert!(v["inbounds"][0].get("udp").is_none());
-        // DNS 使用新格式（type + server + server_port）
-        assert_eq!(v["dns"]["servers"][0]["type"], "tls");
-        assert_eq!(v["dns"]["servers"][0]["server"], "8.8.8.8");
-        assert_eq!(v["dns"]["servers"][0]["server_port"], 853);
+        // 不再配置远程 DNS，避免解析服务器域名时自引用死循环
+        assert!(v.get("dns").is_none());
     }
 
     #[test]
