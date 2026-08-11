@@ -1,6 +1,6 @@
 # Pappus M3（PAC / 系统代理 / 托盘 / 设置 / i18n）Implementation Plan
 
-> **For agentic workers:** 本环境未安装 superpowers 子技能，主代理以协作子代理方式逐任务执行，并在每个任务完成后做两阶段评审。步骤使用 `- [ ]` 跟踪。
+> **For agentic workers:** 本环境未安装 superpowers 子技能，主代理以协作子代理方式逐任务执行，并在每个任务完成后做两阶段评审。步骤使用 `- [x]` 跟踪。
 
 **Goal:** 在 M1/M2 之上补齐代理客户端核心体验：PAC 生成与本地 PAC 服务、macOS/Linux 系统代理设置、GUI 托盘常驻与模式切换、设置页、中英双语 i18n。
 
@@ -53,7 +53,7 @@ apps/pappus-gui/src/App.vue / router.ts       # 加入 Settings 页
 - Consumes: `config::model::PacSettings`
 - Produces: `pac::{PacError, Rule, RuleAction, parse_user_rule, load_gfwlist, build_pac, PacServer}`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `crates/pappus-core/src/pac.rs` 底部追加：
 
@@ -125,12 +125,12 @@ mod tests {
 reqwest = "0.12"
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cargo test -p pappus-core pac`
 Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 实现 pac.rs**
+- [x] **Step 3: 实现 pac.rs**
 
 ```rust
 use crate::config::model::PacSettings;
@@ -329,12 +329,12 @@ mkdir -p resources
 curl -fL https://raw.githubusercontent.com/gfwlist/gfwlist/master/gfwlist.txt -o resources/gfwlist.txt
 ```
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cargo test -p pappus-core`、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -353,7 +353,7 @@ git commit -m "feat(core): pac rules, generator and local pac server"
 - Consumes: `config::model::ProxyMode`
 - Produces: `system_proxy::{SystemProxyKind, SystemProxy, SystemProxyError, Endpoints, detect, default_proxy, NoopProxy, macos_set_proxy_commands, macos_active_service, gsettings_proxy_pairs, kde_proxy_pairs}`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```rust
 #[cfg(test)]
@@ -401,12 +401,12 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cargo test -p pappus-core system_proxy`
 Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 实现 system_proxy.rs**
+- [x] **Step 3: 实现 system_proxy.rs**
 
 ```rust
 use crate::config::model::ProxyMode;
@@ -631,12 +631,12 @@ impl SystemProxy for KdeProxy {
 
 > 说明：`GSettingsProxy` 中冗余的 schema 变量留给 clippy 处理（多余代码会被提示删除，执行时按 clippy 输出清理）。
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cargo test -p pappus-core`、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -657,7 +657,7 @@ git commit -m "feat(core): system proxy abstraction with macOS/linux command bui
 - Consumes: `backend::manager::CoreManager`、`backend::config::build_singbox_config`、`pac::PacServer`、`system_proxy::*`
 - Produces: `runtime::{ProxyRuntime, RuntimeError, start_pac_if_needed, endpoints_from_cfg}`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `crates/pappus-core/src/runtime.rs` 测试：
 
@@ -707,12 +707,12 @@ mod tests {
 }
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cargo test -p pappus-core runtime`
 Expected: FAIL（模块不存在）
 
-- [ ] **Step 3: 实现 runtime.rs**
+- [x] **Step 3: 实现 runtime.rs**
 
 ```rust
 use crate::backend::config::build_singbox_config;
@@ -865,12 +865,12 @@ fn proxy_dry_run_prints_commands() {
 }
 ```
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cargo test --workspace`、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -891,7 +891,7 @@ git commit -m "feat(core,cli): proxy runtime and proxy apply/clear commands"
 - Consumes: `config.i18n`
 - Produces: `$t()` 全部界面文案；`set_locale(locale)` 命令；语言切换即时生效
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `apps/pappus-gui/src/i18n/i18n.spec.ts`：
 
@@ -915,12 +915,12 @@ describe("i18n key parity", () => {
 });
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cd apps/pappus-gui && npm test`
 Expected: FAIL（i18n 文件不存在）
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `apps/pappus-gui/src/i18n/zh-CN.ts`：
 
@@ -1000,12 +1000,12 @@ pub async fn set_locale(state: State<'_, AppState>, locale: String) -> Result<()
 
 `api.ts` / `store` 增加 `setLocale(locale)`：invoke + `localStorage` + `i18n.global.locale.value = locale`。
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cd apps/pappus-gui && npm test && npm run build`；workspace 门禁；src-tauri `cargo check`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -1026,7 +1026,7 @@ git commit -m "feat(gui): i18n zh/en with live locale switching"
 - Consumes: `config::model::{AppConfig, ProxyMode}`、`system_proxy::default_proxy`、`pac` 模块
 - Produces: 设置页可编辑并持久化；模式切换即时应用系统代理；代理开启时启动 PAC 服务
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `apps/pappus-gui/src/components/__tests__/SettingsView.spec.ts`：
 
@@ -1079,12 +1079,12 @@ pub fn build_pac_with_gfwlist(cfg: &AppConfig, gfwlist: &[String]) -> String {
 }
 ```
 
-- [ ] **Step 2: 运行确认失败**
+- [x] **Step 2: 运行确认失败**
 
 Run: `cargo test -p pappus-core runtime`、`cd apps/pappus-gui && npm test`
 Expected: FAIL
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `api.ts` 增加类型与调用：
 
@@ -1187,12 +1187,12 @@ pub async fn set_mode(state: State<'_, AppState>, mode: String) -> Result<(), St
 
 `stores/app.ts` 增加 `settings` state、`loadSettings`、`saveSettings`、`setMode` action；`SettingsView.vue` 按 i18n 文案渲染表单（模式、端口、监听、UDP、GFWList 开关、规则 textarea、语言、日志级别），提交调用 `saveSettings`。
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cargo test --workspace`、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`；`cd apps/pappus-gui && npm test && npm run build`；src-tauri `cargo check`/`cargo clippy`
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -1212,14 +1212,14 @@ git commit -m "feat(gui): settings page, mode switching and pac/system-proxy wir
 - Consumes: `commands` 模块、Tauri 2 tray API
 - Produces: 托盘菜单（开关代理、模式子菜单、服务器子菜单、打开主窗口、退出）；窗口关闭时隐藏到托盘
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 托盘依赖 Tauri 运行时，不做单元测试；门禁为编译与真机启动验证：
 
 Run: `cd apps/pappus-gui/src-tauri && RUSTUP_TOOLCHAIN=1.87.0-aarch64-apple-darwin cargo check`
 Expected: FAIL（tray.rs 不存在）
 
-- [ ] **Step 2: 实现 tray.rs**
+- [x] **Step 2: 实现 tray.rs**
 
 ```rust
 use pappus_core::config::store::ConfigStore;
@@ -1300,7 +1300,7 @@ pub fn refresh_tray_servers<R: Runtime>(app: &AppHandle<R>) {
 
 `README.md` 追加 M3 段落（托盘、设置、PAC、系统代理说明）。
 
-- [ ] **Step 3: 门禁与真机构建**
+- [x] **Step 3: 门禁与真机构建**
 
 Run:
 
@@ -1317,7 +1317,7 @@ npx tauri build --debug --no-bundle
 
 Expected: 全部 PASS；可执行文件生成；计划勾选完成
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add -A
@@ -1328,9 +1328,9 @@ git commit -m "feat(gui): tray menu, hide-on-close and M3 polish"
 
 ## M3 完成标准（对照需求文档/PRD）
 
-- [ ] PAC：GFWList + 用户规则生成 PAC，本地端口提供服务，PAC 模式系统代理指向它
-- [ ] 系统代理：macOS（networksetup + 授权弹窗）与 Linux（gsettings/kwriteconfig）可设置与还原；失败降级手动并提示
-- [ ] 托盘：开关、模式子菜单、服务器子菜单、打开主窗口、退出；关闭窗口隐藏到托盘
-- [ ] 设置页：模式/端口/监听/UDP/GFWList/用户规则/语言/日志级别，保存即时生效
-- [ ] i18n：中英 key 一致，切换即时生效
-- [ ] CLI `proxy apply/clear` 可用；`run` 集成 ProxyRuntime
+- [x] PAC：GFWList + 用户规则生成 PAC，本地端口提供服务，PAC 模式系统代理指向它
+- [x] 系统代理：macOS（networksetup + 授权弹窗）与 Linux（gsettings/kwriteconfig）可设置与还原；失败降级手动并提示
+- [x] 托盘：开关、模式子菜单、服务器子菜单、打开主窗口、退出；关闭窗口隐藏到托盘
+- [x] 设置页：模式/端口/监听/UDP/GFWList/用户规则/语言/日志级别，保存即时生效
+- [x] i18n：中英 key 一致，切换即时生效
+- [x] CLI `proxy apply/clear` 可用；`run` 集成 ProxyRuntime

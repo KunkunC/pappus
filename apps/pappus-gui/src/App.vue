@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, onUnmounted } from "vue";
 import { RouterLink, RouterView } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "./stores/app";
 
 const store = useAppStore();
 const { t } = useI18n();
-onMounted(() => store.load());
+const unlisteners: Array<() => void> = [];
+
+onMounted(() => {
+  store.load();
+  listen("tray-toggle-proxy", () => store.toggleProxy(!store.proxy_enabled)).then((u) =>
+    unlisteners.push(u)
+  );
+  listen("tray-set-mode", (e) => store.setMode(String(e.payload))).then((u) =>
+    unlisteners.push(u)
+  );
+  listen("tray-select-server", (e) => store.selectServer(String(e.payload))).then((u) =>
+    unlisteners.push(u)
+  );
+});
+
+onUnmounted(() => unlisteners.forEach((u) => u()));
 </script>
 
 <template>

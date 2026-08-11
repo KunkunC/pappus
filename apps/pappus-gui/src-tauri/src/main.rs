@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod tray;
 
 use commands::AppState;
 use pappus_core::backend::manager::CoreManager;
@@ -35,6 +36,17 @@ fn main() {
             commands::update_settings,
             commands::set_mode,
         ])
+        .setup(|app| {
+            tray::build_tray(app.handle())?;
+            tray::refresh_tray_servers(app.handle());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
