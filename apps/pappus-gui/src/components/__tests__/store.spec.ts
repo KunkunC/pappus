@@ -29,6 +29,7 @@ describe("app store", () => {
           udp: true,
         },
       ],
+      subscriptions: [],
       selected_server: "1",
       mode: "manual",
       proxy_enabled: false,

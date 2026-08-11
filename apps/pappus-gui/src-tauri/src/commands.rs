@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::config_path;
@@ -5,6 +6,7 @@ use pappus_core::config::model::{AppConfig, ProxyMode, Server, Subscription};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::logging::LogHandle;
 use pappus_core::pac::PacServer;
+use pappus_core::qrcode::{decode_qrcode_png, generate_qrcode_png};
 use pappus_core::runtime::{build_pac_with_gfwlist, endpoints_from_cfg};
 use pappus_core::server::{
     add_server as core_add_server, remove_server as core_remove_server,
@@ -148,6 +150,40 @@ pub async fn remove_subscription(id: String) -> Result<(), String> {
     ConfigStore::new(config_path())
         .save(&cfg)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn generate_qrcode(server_id: String) -> Result<String, String> {
+    let cfg = load_cfg()?;
+    let server = cfg
+        .servers
+        .iter()
+        .find(|s| s.id == server_id)
+        .ok_or_else(|| format!("server not found: {server_id}"))?;
+    let png = generate_qrcode_png(server).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    ))
+}
+
+fn decode_base64_image(b64: &str) -> Result<Vec<u8>, String> {
+    let b64 = b64.rsplit(',').next().unwrap_or(b64);
+    base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn decode_qrcode_image(file_base64: String) -> Result<Server, String> {
+    let bytes = decode_base64_image(&file_base64)?;
+    decode_qrcode_png(&bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn capture_qrcode(frame_base64: String) -> Result<Server, String> {
+    let bytes = decode_base64_image(&frame_base64)?;
+    decode_qrcode_png(&bytes).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

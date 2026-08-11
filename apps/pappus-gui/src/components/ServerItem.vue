@@ -14,7 +14,14 @@ const emit = defineEmits<{
   edit: [server: Server];
   remove: [id: string];
   test: [id: string];
+  qr: [server: Server];
 }>();
+
+function latencyText(latency: number | string): string {
+  if (latency === "timeout") return t("servers.timeout");
+  if (latency === "…") return "…";
+  return `${latency}ms`;
+}
 </script>
 
 <template>
@@ -24,10 +31,11 @@ const emit = defineEmits<{
     </button>
     <span class="meta">{{ server.type }} · {{ server.host }}:{{ server.port }}</span>
     <span v-if="latency !== undefined && latency !== null" class="latency">
-      {{ latency }}ms
+      {{ latencyText(latency) }}
     </span>
     <span class="actions">
       <button @click="emit('test', server.id)">{{ t("servers.ping") }}</button>
+      <button class="qr" @click="emit('qr', server)">QR</button>
       <button @click="emit('edit', server)">{{ t("servers.edit") }}</button>
       <button @click="emit('remove', server.id)">{{ t("servers.delete") }}</button>
     </span>

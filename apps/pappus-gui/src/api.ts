@@ -56,6 +56,12 @@ export const api = {
   setProxyEnabled: (enabled: boolean, bin: string | null) =>
     invoke<void>("set_proxy_enabled", { enabled, bin }),
   testLatency: (id: string) => invoke<number>("test_latency", { id }),
+  generateQrcode: (serverId: string) =>
+    invoke<string>("generate_qrcode", { serverId }),
+  decodeQrcodeImage: (fileBase64: string) =>
+    invoke<Server>("decode_qrcode_image", { fileBase64 }),
+  captureQrcode: (frameBase64: string) =>
+    invoke<Server>("capture_qrcode", { frameBase64 }),
   getLogs: (limit: number) => invoke<string[]>("get_logs", { limit }),
   clearLogs: () => invoke<void>("clear_logs"),
   setLocale: (locale: string) => invoke<void>("set_locale", { locale }),

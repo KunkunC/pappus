@@ -14,3 +14,4 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 pappus-core = { path = "../../../crates/pappus-core" }
 uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"

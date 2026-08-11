@@ -6,6 +6,7 @@ interface AppStoreState extends AppState {
   logs: string[];
   loading: boolean;
   settings: Settings | null;
+  latencyById: Record<string, number | "…" | "timeout">;
 }
 
 export const useAppStore = defineStore("app", {
@@ -20,6 +21,7 @@ export const useAppStore = defineStore("app", {
     logs: [],
     loading: false,
     settings: null,
+    latencyById: {},
   }),
   actions: {
     async load() {
