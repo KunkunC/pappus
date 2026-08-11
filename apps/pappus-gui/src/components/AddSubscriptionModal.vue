@@ -27,18 +27,18 @@ function submit() {
 </script>
 
 <template>
-  <div v-if="props.open" class="overlay">
+  <div v-if="props.open" class="modal-overlay">
     <form class="modal" @submit.prevent="submit">
       <h2>{{ t("subscriptions.add") }}</h2>
       <label>
         {{ t("subscriptions.name") }}
         <input id="name" v-model="form.name" />
-        <span v-if="errors.name">{{ t("subscriptions.required") }}</span>
+        <span v-if="errors.name" class="error">{{ t("subscriptions.required") }}</span>
       </label>
       <label>
         {{ t("subscriptions.url") }}
         <input id="url" v-model="form.url" />
-        <span v-if="errors.url">{{ t("subscriptions.required") }}</span>
+        <span v-if="errors.url" class="error">{{ t("subscriptions.required") }}</span>
       </label>
       <div class="actions">
         <button type="button" @click="emit('close')">{{ t("subscriptions.cancel") }}</button>
@@ -49,8 +49,4 @@ function submit() {
 </template>
 
 <style scoped>
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; }
-.modal { background: #fff; padding: 20px; border-radius: 8px; width: 360px; display: flex; flex-direction: column; gap: 10px; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; }
-span { color: #c00; font-size: 12px; }
 </style>

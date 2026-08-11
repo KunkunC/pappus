@@ -32,16 +32,14 @@ async function onRemove(id: string) {
 </script>
 
 <template>
-  <div>
-    <div class="head">
+  <div class="page">
+    <div class="page-head">
       <h2>{{ t("subscriptions.title") }}</h2>
-      <button @click="showModal = true">{{ t("subscriptions.add") }}</button>
+      <button class="btn primary" @click="showModal = true">{{ t("subscriptions.add") }}</button>
     </div>
-    <p v-if="store.subscriptions.length === 0" class="empty">
-      {{ t("subscriptions.empty") }}
-    </p>
+    <p v-if="store.subscriptions.length === 0" class="empty">{{ t("subscriptions.empty") }}</p>
     <p v-if="refreshError" class="error">{{ refreshError }}</p>
-    <ul>
+    <ul class="subs">
       <SubItem
         v-for="s in store.subscriptions"
         :key="s.id"
@@ -55,8 +53,32 @@ async function onRemove(id: string) {
 </template>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: center; }
-ul { list-style: none; padding: 0; }
-.empty { color: #888; }
-.error { color: #c00; font-size: 12px; }
+.page { display: flex; flex-direction: column; gap: 14px; }
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.btn {
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: background var(--transition), color var(--transition);
+}
+.btn:hover { background: var(--accent-soft); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); color: #fff; }
+.subs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.empty { color: var(--text-secondary); }
+.error { color: #ff453a; font-size: 13px; }
 </style>

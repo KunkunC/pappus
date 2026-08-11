@@ -65,5 +65,7 @@ export default {
     themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     clearLogs: "清空日志",
     about: "关于",
+    aboutKernel: "内核",
+    aboutNoKernel: "未找到内置内核",
   },
 };

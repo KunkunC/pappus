@@ -97,11 +97,11 @@ function fileToBase64(file: File): Promise<string> {
 </script>
 
 <template>
-  <div v-if="open" class="overlay">
+  <div v-if="open" class="modal-overlay">
     <div class="modal">
       <h2>{{ t("qr.title") }}</h2>
       <img v-if="qrData" class="qr" :src="qrData" alt="QR" />
-      <video v-if="scanning" ref="video" muted playsinline width="320" height="240"></video>
+      <video v-if="scanning" ref="video" class="cam" muted playsinline></video>
       <p v-if="error" class="error">{{ error }}</p>
       <div class="actions">
         <button @click="scanning ? stopCamera() : startCamera()">
@@ -118,10 +118,36 @@ function fileToBase64(file: File): Promise<string> {
 </template>
 
 <style scoped>
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; }
-.modal { background: #fff; padding: 20px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.qr { width: 240px; height: 240px; image-rendering: pixelated; }
+.modal {
+  align-items: center;
+  width: 420px;
+  background: var(--surface-strong);
+}
+.qr {
+  width: 240px;
+  height: 240px;
+  image-rendering: pixelated;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+.cam {
+  width: 320px;
+  height: 240px;
+  border-radius: var(--radius-md);
+  background: #000;
+  object-fit: cover;
+}
 .error { color: #c00; font-size: 12px; }
 .actions { display: flex; gap: 8px; align-items: center; }
+.actions button, .file {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-accent);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+.actions button:hover, .file:hover { background: var(--accent-soft); color: var(--accent); }
 .file input { display: none; }
 </style>

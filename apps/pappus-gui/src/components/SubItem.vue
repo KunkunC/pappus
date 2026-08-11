@@ -10,10 +10,10 @@ const expanded = ref(false);
 </script>
 
 <template>
-  <li class="sub">
+  <li class="sub card">
     <button class="name" @click="expanded = !expanded">
       <span class="title">{{ props.subscription.name }}</span>
-      <span class="meta">{{ props.subscription.url }}</span>
+      <span class="meta url">{{ props.subscription.url }}</span>
       <span class="meta">{{ t("subscriptions.nodes") }}: {{ props.subscription.nodes.length }}</span>
       <span class="meta">
         {{ t("subscriptions.updatedAt") }}:
@@ -37,10 +37,39 @@ const expanded = ref(false);
 </template>
 
 <style scoped>
-.sub { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px; border-bottom: 1px solid #eee; }
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: center;
+  padding: 14px;
+  background: var(--surface);
+  backdrop-filter: blur(var(--blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+}
 .name { display: flex; flex-direction: column; gap: 2px; border: 0; background: none; text-align: left; cursor: pointer; }
-.title { font-weight: 600; }
-.meta { color: #666; font-size: 12px; }
+.title { font-size: 15px; font-weight: 600; }
+.url { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { color: var(--text-secondary); font-size: 13px; }
 .actions { margin-left: auto; display: flex; gap: 6px; }
-.nodes { width: 100%; list-style: none; padding: 4px 0 0 12px; color: #555; font-size: 12px; }
+.actions button, .refresh {
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background var(--transition), color var(--transition);
+}
+.actions button:hover, .refresh:hover { background: var(--accent-soft); color: var(--accent); }
+.nodes {
+  width: 100%;
+  list-style: none;
+  padding: 10px 0 0 12px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
 </style>

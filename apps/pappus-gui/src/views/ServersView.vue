@@ -57,15 +57,15 @@ async function onQrImport(server: Server) {
 </script>
 
 <template>
-  <div>
-    <div class="head">
+  <div class="page">
+    <div class="page-head">
       <h2>{{ t("servers.title") }}</h2>
       <div class="head-actions">
-        <button class="test-all" @click="onTestAll">{{ t("servers.testAll") }}</button>
-        <button @click="openAdd">{{ t("servers.add") }}</button>
+        <button class="btn" @click="onTestAll">{{ t("servers.testAll") }}</button>
+        <button class="btn primary" @click="openAdd">{{ t("servers.add") }}</button>
       </div>
     </div>
-    <ul>
+    <ul class="servers">
       <ServerItem
         v-for="s in store.servers"
         :key="s.id"
@@ -85,7 +85,31 @@ async function onQrImport(server: Server) {
 </template>
 
 <style scoped>
-.head { display: flex; justify-content: space-between; align-items: center; }
+.page { display: flex; flex-direction: column; gap: 14px; }
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
 .head-actions { display: flex; gap: 8px; }
-ul { list-style: none; padding: 0; }
+.btn {
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: background var(--transition), color var(--transition);
+}
+.btn:hover { background: var(--accent-soft); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); color: #fff; }
+.servers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 </style>

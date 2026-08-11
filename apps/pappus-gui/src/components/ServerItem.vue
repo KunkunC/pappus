@@ -25,27 +25,63 @@ function latencyText(latency: number | string): string {
 </script>
 
 <template>
-  <li class="server" :class="{ selected }">
-    <button class="select" data-test="select" @click="emit('select', server.id)">
-      {{ server.name }}
-    </button>
-    <span class="meta">{{ server.type }} · {{ server.host }}:{{ server.port }}</span>
-    <span v-if="latency !== undefined && latency !== null" class="latency">
+  <li class="server card" :class="{ selected }">
+    <span class="status-dot" :class="{ on: selected }"></span>
+    <div class="info">
+      <button class="select" data-test="select" @click="emit('select', server.id)">
+        {{ server.name }}
+      </button>
+      <span class="meta">{{ server.type }} · {{ server.host }}:{{ server.port }}</span>
+    </div>
+    <span v-if="latency !== undefined && latency !== null" class="latency pill">
       {{ latencyText(latency) }}
     </span>
     <span class="actions">
-      <button @click="emit('test', server.id)">{{ t("servers.ping") }}</button>
-      <button class="qr" @click="emit('qr', server)">QR</button>
-      <button @click="emit('edit', server)">{{ t("servers.edit") }}</button>
-      <button @click="emit('remove', server.id)">{{ t("servers.delete") }}</button>
+      <button class="icon-btn" title="ping" @click="emit('test', server.id)">{{ t("servers.ping") }}</button>
+      <button class="icon-btn" title="qr" @click="emit('qr', server)">QR</button>
+      <button class="icon-btn" @click="emit('edit', server)">{{ t("servers.edit") }}</button>
+      <button class="icon-btn danger" @click="emit('remove', server.id)">{{ t("servers.delete") }}</button>
     </span>
   </li>
 </template>
 
 <style scoped>
-.server { display: flex; gap: 12px; align-items: center; padding: 8px; border-bottom: 1px solid #eee; }
-.server.selected { background: #eef6ff; }
-.meta { color: #666; font-size: 12px; }
-.latency { color: #2a7; font-size: 12px; }
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  backdrop-filter: blur(var(--blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  transition: transform var(--transition), border-color var(--transition);
+}
+.card:hover { transform: translateY(-1px); }
+.server.selected { border-color: var(--accent); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #98989d; flex-shrink: 0; }
+.status-dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.info { display: flex; flex-direction: column; min-width: 0; }
+.select { text-align: left; font-size: 15px; font-weight: 500; padding: 0; }
+.meta { color: var(--text-secondary); font-size: 13px; }
+.pill {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-accent);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
 .actions { margin-left: auto; display: flex; gap: 6px; }
+.icon-btn {
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background var(--transition), color var(--transition);
+}
+.icon-btn:hover { background: var(--accent-soft); color: var(--accent); }
+.icon-btn.danger:hover { background: rgba(255, 69, 58, 0.12); color: #ff453a; }
 </style>

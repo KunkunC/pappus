@@ -61,66 +61,91 @@ async function submit() {
 </script>
 
 <template>
-  <div>
-    <h2>{{ t("settings.title") }}</h2>
-    <form class="settings" @submit.prevent="submit">
-      <label>
-        {{ t("settings.mode") }}
-        <select v-model="form.mode">
-          <option value="global">{{ t("settings.modes.global") }}</option>
-          <option value="pac">{{ t("settings.modes.pac") }}</option>
-          <option value="manual">{{ t("settings.modes.manual") }}</option>
-        </select>
-      </label>
-      <label>
-        {{ t("settings.mixedPort") }}
-        <input id="mixed-port" v-model.number="form.mixedPort" type="number" min="1" max="65535" />
-      </label>
-      <label>
-        {{ t("settings.pacPort") }}
-        <input id="pac-port" v-model.number="form.pacPort" type="number" min="1" max="65535" />
-      </label>
-      <label>
-        {{ t("settings.listen") }}
-        <input id="listen" v-model="form.listen" />
-      </label>
-      <label>
-        <input v-model="form.udp" type="checkbox" />
-        {{ t("settings.udp") }}
-      </label>
-      <label>
-        <input v-model="form.useGfwlist" type="checkbox" />
-        {{ t("settings.gfwlist") }}
-      </label>
-      <label>
-        {{ t("settings.rules") }}
-        <textarea v-model="form.customRules" rows="6" placeholder="DOMAIN-SUFFIX,example.com,PROXY" />
-      </label>
-      <label>
-        {{ t("settings.language") }}
-        <select v-model="form.language">
-          <option value="zh-CN">简体中文</option>
-          <option value="en">English</option>
-        </select>
-      </label>
-      <label>
-        {{ t("settings.logLevel") }}
-        <select v-model="form.logLevel">
-          <option value="trace">trace</option>
-          <option value="debug">debug</option>
-          <option value="info">info</option>
-          <option value="warn">warn</option>
-          <option value="error">error</option>
-        </select>
-      </label>
-      <label>
-        {{ t("settings.theme") }}
-        <select v-model="form.theme">
-          <option value="system">{{ t("settings.themes.system") }}</option>
-          <option value="light">{{ t("settings.themes.light") }}</option>
-          <option value="dark">{{ t("settings.themes.dark") }}</option>
-        </select>
-      </label>
+  <div class="page">
+    <div class="page-head">
+      <h2>{{ t("settings.title") }}</h2>
+    </div>
+    <form class="settings-card" @submit.prevent="submit">
+      <section class="group">
+        <label>
+          {{ t("settings.mode") }}
+          <select v-model="form.mode">
+            <option value="global">{{ t("settings.modes.global") }}</option>
+            <option value="pac">{{ t("settings.modes.pac") }}</option>
+            <option value="manual">{{ t("settings.modes.manual") }}</option>
+          </select>
+        </label>
+        <div class="row">
+          <label>
+            {{ t("settings.mixedPort") }}
+            <input id="mixed-port" v-model.number="form.mixedPort" type="number" min="1" max="65535" />
+          </label>
+          <label>
+            {{ t("settings.pacPort") }}
+            <input id="pac-port" v-model.number="form.pacPort" type="number" min="1" max="65535" />
+          </label>
+        </div>
+        <label>
+          {{ t("settings.listen") }}
+          <input id="listen" v-model="form.listen" />
+        </label>
+        <label class="check">
+          <input v-model="form.udp" type="checkbox" />
+          {{ t("settings.udp") }}
+        </label>
+      </section>
+
+      <section class="group">
+        <label class="check">
+          <input v-model="form.useGfwlist" type="checkbox" />
+          {{ t("settings.gfwlist") }}
+        </label>
+        <label>
+          {{ t("settings.rules") }}
+          <textarea v-model="form.customRules" rows="6" placeholder="DOMAIN-SUFFIX,example.com,PROXY" />
+        </label>
+      </section>
+
+      <section class="group">
+        <div class="row">
+          <label>
+            {{ t("settings.language") }}
+            <select v-model="form.language">
+              <option value="zh-CN">简体中文</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label>
+            {{ t("settings.logLevel") }}
+            <select v-model="form.logLevel">
+              <option value="trace">trace</option>
+              <option value="debug">debug</option>
+              <option value="info">info</option>
+              <option value="warn">warn</option>
+              <option value="error">error</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          {{ t("settings.theme") }}
+          <select v-model="form.theme">
+            <option value="system">{{ t("settings.themes.system") }}</option>
+            <option value="light">{{ t("settings.themes.light") }}</option>
+            <option value="dark">{{ t("settings.themes.dark") }}</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="group">
+        <h3>{{ t("settings.about") }}</h3>
+        <p class="about">Pappus v0.1.0</p>
+        <p v-if="store.kernel" class="about">
+          {{ t("settings.aboutKernel") }}: {{ store.kernel.version }}
+          <span class="muted">({{ store.kernel.arch }} · {{ store.kernel.source }})</span>
+        </p>
+        <p v-else class="about muted">{{ t("settings.aboutNoKernel") }}</p>
+      </section>
+
       <div class="actions">
         <button type="submit" :disabled="saving">
           {{ saving ? "…" : t("servers.save") }}
@@ -132,9 +157,65 @@ async function submit() {
 </template>
 
 <style scoped>
-.settings { display: flex; flex-direction: column; gap: 12px; max-width: 480px; }
-.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.settings input[type="checkbox"] { align-self: flex-start; }
+.page { display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  background: var(--surface);
+  backdrop-filter: blur(var(--blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.group:last-of-type { border-bottom: none; padding-bottom: 0; }
+.group h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.row { display: flex; gap: 12px; }
+.row label { flex: 1; }
+.settings-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.settings-card label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
+.settings-card input[type="checkbox"] { accent-color: var(--accent); }
+.settings-card input:not([type="checkbox"]),
+.settings-card select,
+.settings-card textarea {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-accent);
+  color: var(--text);
+  outline: none;
+  transition: border-color var(--transition);
+}
+.settings-card input:focus,
+.settings-card select:focus,
+.settings-card textarea:focus { border-color: var(--accent); }
 .actions { display: flex; align-items: center; gap: 8px; }
-.saved { color: #2a7; }
+.actions button {
+  padding: 8px 18px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  border: none;
+  color: #fff;
+  transition: filter var(--transition);
+}
+.actions button:hover { filter: brightness(1.08); }
+.saved { color: #30d158; }
+.about { margin: 0; font-size: 14px; }
+.muted { color: var(--text-secondary); }
 </style>

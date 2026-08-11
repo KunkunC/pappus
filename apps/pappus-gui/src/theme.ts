@@ -6,7 +6,10 @@ export function resolveTheme(setting: ThemeSetting, systemDark: boolean): Resolv
 }
 
 export function systemPrefersDark(): boolean {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
 }
 
 export function applyTheme(setting: ThemeSetting) {
@@ -14,6 +17,9 @@ export function applyTheme(setting: ThemeSetting) {
 }
 
 export function watchSystemTheme(setting: ThemeSetting, onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") {
+    return () => {};
+  }
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   const handler = () => {
     if (setting === "system") {

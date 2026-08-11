@@ -28,6 +28,7 @@ export interface AppState {
   proxy_enabled: boolean;
   backend_status: string;
   singbox_bin: string | null;
+  kernel: { version: string; arch: string; source: string } | null;
 }
 
 export interface Settings {

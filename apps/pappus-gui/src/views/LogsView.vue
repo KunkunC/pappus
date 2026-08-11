@@ -27,18 +27,62 @@ async function copyAll() {
 </script>
 
 <template>
-  <div>
-    <div class="head">
+  <div class="page">
+    <div class="page-head">
       <h2>{{ t("logs.title") }}</h2>
-      <input v-model="filter" :placeholder="t('logs.filter')" />
-      <button @click="store.clearLogs">{{ t("logs.clear") }}</button>
-      <button @click="copyAll">{{ t("logs.copy") }}</button>
+      <div class="head-actions">
+        <input v-model="filter" :placeholder="t('logs.filter')" />
+        <button class="btn" @click="store.clearLogs">{{ t("logs.clear") }}</button>
+        <button class="btn" @click="copyAll">{{ t("logs.copy") }}</button>
+      </div>
     </div>
     <pre class="logs">{{ visible.join("\n") }}</pre>
   </div>
 </template>
 
 <style scoped>
-.head { display: flex; gap: 8px; align-items: center; }
-.logs { background: #111; color: #9f9; padding: 12px; min-height: 300px; overflow: auto; white-space: pre-wrap; }
+.page { display: flex; flex-direction: column; gap: 14px; }
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+.head-actions input {
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+}
+.head-actions input:focus { border-color: var(--accent); }
+.btn {
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: background var(--transition), color var(--transition);
+}
+.btn:hover { background: var(--accent-soft); color: var(--accent); }
+.logs {
+  margin: 0;
+  padding: 14px 16px;
+  min-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--surface);
+  backdrop-filter: blur(var(--blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
 </style>

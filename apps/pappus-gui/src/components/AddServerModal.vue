@@ -68,7 +68,7 @@ function errorText(code: string) {
 </script>
 
 <template>
-  <div v-if="open" class="overlay">
+  <div v-if="open" class="modal-overlay">
     <form class="modal" @submit.prevent="submit">
       <h2>{{ editing ? t("servers.edit") : t("servers.add") }}</h2>
       <label>{{ t("servers.type") }}
@@ -77,10 +77,10 @@ function errorText(code: string) {
           <option value="shadowsocks">Shadowsocks</option>
         </select>
       </label>
-      <label>{{ t("servers.name") }} <input id="name" v-model="form.name" /><span v-if="errors.name">{{ errorText(errors.name) }}</span></label>
-      <label>{{ t("servers.host") }} <input id="host" v-model="form.host" /><span v-if="errors.host">{{ errorText(errors.host) }}</span></label>
-      <label>{{ t("servers.port") }} <input id="port" v-model.number="form.port" type="number" /><span v-if="errors.port">{{ errorText(errors.port) }}</span></label>
-      <label>{{ t("servers.password") }} <input id="password" v-model="form.password" type="password" /><span v-if="errors.password">{{ errorText(errors.password) }}</span></label>
+      <label>{{ t("servers.name") }} <input id="name" v-model="form.name" /><span v-if="errors.name" class="error">{{ errorText(errors.name) }}</span></label>
+      <label>{{ t("servers.host") }} <input id="host" v-model="form.host" /><span v-if="errors.host" class="error">{{ errorText(errors.host) }}</span></label>
+      <label>{{ t("servers.port") }} <input id="port" v-model.number="form.port" type="number" /><span v-if="errors.port" class="error">{{ errorText(errors.port) }}</span></label>
+      <label>{{ t("servers.password") }} <input id="password" v-model="form.password" type="password" /><span v-if="errors.password" class="error">{{ errorText(errors.password) }}</span></label>
       <label v-if="form.type_ === 'shadowsocks'">{{ t("servers.cipher") }} <input id="cipher" v-model="form.cipher" /></label>
       <label v-if="form.type_ === 'trojan'">{{ t("servers.sni") }} <input id="sni" v-model="form.sni" /></label>
       <label><input v-model="form.udp" type="checkbox" /> {{ t("servers.udp") }}</label>
@@ -93,8 +93,4 @@ function errorText(code: string) {
 </template>
 
 <style scoped>
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; }
-.modal { background: #fff; padding: 20px; border-radius: 8px; width: 360px; display: flex; flex-direction: column; gap: 10px; }
-.actions { display: flex; justify-content: flex-end; gap: 8px; }
-span { color: #c00; font-size: 12px; }
 </style>

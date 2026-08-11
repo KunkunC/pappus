@@ -65,5 +65,7 @@ export default {
     themes: { system: "Follow System", light: "Light", dark: "Dark" },
     clearLogs: "Clear Logs",
     about: "About",
+    aboutKernel: "Kernel",
+    aboutNoKernel: "No bundled kernel found",
   },
 };

@@ -19,6 +19,7 @@ export const useAppStore = defineStore("app", {
     proxy_enabled: false,
     backend_status: "stopped",
     singbox_bin: null,
+    kernel: null,
     logs: [],
     loading: false,
     settings: null,
@@ -108,7 +109,9 @@ export const useAppStore = defineStore("app", {
       await api.updateSettings(settings);
       this.settings = settings;
       applyTheme(settings.theme);
-      localStorage.setItem("pappus-theme", settings.theme);
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("pappus-theme", settings.theme);
+      }
       if (settings.mode !== this.mode) {
         await this.setMode(settings.mode);
       }
