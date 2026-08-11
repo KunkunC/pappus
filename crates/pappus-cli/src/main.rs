@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use pappus_core::backend::binary::{kernel_info, resolve_singbox_bin};
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::model::{ProxyMode, Server, ServerType, Subscription};
 use pappus_core::config::store::ConfigStore;
@@ -273,11 +274,31 @@ fn status_cmd() -> CliResult {
         let mut m = CoreManager::new();
         m.acquire_lock(&lock_path()).is_err()
     };
+    let kernel = resolve_singbox_bin(
+        cfg.singbox_bin.clone().map(PathBuf::from),
+        bundled_bin_path(),
+    )
+    .and_then(|bin| kernel_info(&bin, "bundled"))
+    .ok()
+    .map(|k| json!({ "version": k.version, "arch": k.arch, "source": k.source }));
     ok(json!({
         "running": running,
         "mode": cfg.mode,
         "selected_server": cfg.selected_server,
+        "kernel": kernel,
     }))
+}
+
+fn bundled_bin_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    [
+        dir.join("resources/sing-box/sing-box"),
+        dir.join("sing-box"),
+        dir.join("../Resources/sing-box"),
+    ]
+    .into_iter()
+    .find(|c| c.exists())
 }
 
 fn mode_cmd(mode: ProxyMode) -> CliResult {
@@ -416,12 +437,12 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
         Ok(v) => v,
         Err(e) => return fail("config", e.to_string()),
     };
-    let bin = match singbox_bin {
-        Some(b) => b,
-        None => match cfg.singbox_bin.as_ref() {
-            Some(b) => PathBuf::from(b),
-            None => return fail("backend", "singbox binary not configured".into()),
-        },
+    let bin = match resolve_singbox_bin(
+        singbox_bin.or_else(|| cfg.singbox_bin.clone().map(PathBuf::from)),
+        bundled_bin_path(),
+    ) {
+        Ok(b) => b,
+        Err(e) => return fail("backend", e.to_string()),
     };
     let proxy = match default_proxy() {
         Ok(p) => p,

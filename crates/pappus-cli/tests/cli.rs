@@ -64,7 +64,7 @@ fn run_with_missing_binary_fails() {
         .args(["run", "--singbox-bin", "/nonexistent/sing-box"])
         .assert()
         .failure()
-        .stdout(predicate::str::contains("No such file"));
+        .stdout(predicate::str::contains("no sing-box binary found"));
 }
 
 #[test]
@@ -74,7 +74,22 @@ fn run_without_bin_reports_config_error() {
         .args(["run"])
         .assert()
         .failure()
-        .stdout(predicate::str::contains("not configured"));
+        .stdout(predicate::str::contains("no sing-box binary found"));
+}
+
+#[test]
+fn status_reports_kernel_when_bundled() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = bin(dir.path()).args(["status", "--json"]).output().unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    if v["data"]["kernel"].is_null() {
+        eprintln!("skipped: no bundled kernel in dev tree");
+    } else {
+        assert!(v["data"]["kernel"]["version"]
+            .as_str()
+            .unwrap_or("")
+            .contains("1.13"));
+    }
 }
 
 #[test]
