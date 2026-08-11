@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import type { Server } from "../api";
+
+const { t } = useI18n();
 
 defineProps<{
   server: Server;
@@ -24,9 +27,9 @@ const emit = defineEmits<{
       {{ latency }}ms
     </span>
     <span class="actions">
-      <button @click="emit('test', server.id)">Ping</button>
-      <button @click="emit('edit', server)">Edit</button>
-      <button @click="emit('remove', server.id)">Delete</button>
+      <button @click="emit('test', server.id)">{{ t("servers.ping") }}</button>
+      <button @click="emit('edit', server)">{{ t("servers.edit") }}</button>
+      <button @click="emit('remove', server.id)">{{ t("servers.delete") }}</button>
     </span>
   </li>
 </template>

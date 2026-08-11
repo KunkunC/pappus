@@ -29,6 +29,7 @@ fn main() {
             commands::test_latency,
             commands::get_logs,
             commands::clear_logs,
+            commands::set_locale,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

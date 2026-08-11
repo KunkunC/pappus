@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import { RouterLink, RouterView } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { useAppStore } from "./stores/app";
 
 const store = useAppStore();
+const { t } = useI18n();
 onMounted(() => store.load());
 </script>
 
@@ -12,8 +14,9 @@ onMounted(() => store.load());
     <aside class="side">
       <div class="brand">Pappus</div>
       <nav class="nav">
-        <RouterLink to="/servers">Servers</RouterLink>
-        <RouterLink to="/logs">Logs</RouterLink>
+        <RouterLink to="/servers">{{ t("nav.servers") }}</RouterLink>
+        <RouterLink to="/logs">{{ t("nav.logs") }}</RouterLink>
+        <RouterLink to="/settings">{{ t("nav.settings") }}</RouterLink>
       </nav>
       <div class="status">
         <label>
@@ -22,10 +25,10 @@ onMounted(() => store.load());
             :checked="store.proxy_enabled"
             @change="store.toggleProxy(($event.target as HTMLInputElement).checked)"
           />
-          Proxy {{ store.proxy_enabled ? "ON" : "OFF" }}
+          {{ t("status.proxy") }} {{ store.proxy_enabled ? t("status.on") : t("status.off") }}
         </label>
-        <div>Mode: {{ store.mode }}</div>
-        <div>Backend: {{ store.backend_status }}</div>
+        <div>{{ t("status.mode") }}: {{ store.mode }}</div>
+        <div>{{ t("status.backend") }}: {{ store.backend_status }}</div>
       </div>
     </aside>
     <main class="content">

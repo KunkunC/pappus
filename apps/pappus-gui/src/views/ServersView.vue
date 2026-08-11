@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { useAppStore } from "../stores/app";
 import type { Server } from "../api";
 import ServerItem from "../components/ServerItem.vue";
 import AddServerModal from "../components/AddServerModal.vue";
 
 const store = useAppStore();
+const { t } = useI18n();
 const showModal = ref(false);
 const editing = ref<Server | null>(null);
 const latency = ref<Record<string, number | "…" | "timeout">>({});
@@ -45,8 +47,8 @@ async function onTest(id: string) {
 <template>
   <div>
     <div class="head">
-      <h2>Servers</h2>
-      <button @click="openAdd">Add Server</button>
+      <h2>{{ t("servers.title") }}</h2>
+      <button @click="openAdd">{{ t("servers.add") }}</button>
     </div>
     <ul>
       <ServerItem

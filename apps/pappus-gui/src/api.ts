@@ -32,4 +32,5 @@ export const api = {
   testLatency: (id: string) => invoke<number>("test_latency", { id }),
   getLogs: (limit: number) => invoke<string[]>("get_logs", { limit }),
   clearLogs: () => invoke<void>("clear_logs"),
+  setLocale: (locale: string) => invoke<void>("set_locale", { locale }),
 };

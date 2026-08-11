@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { reactive, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { Server } from "../api";
 
 const props = defineProps<{ open: boolean; editing: Server | null }>();
 const emit = defineEmits<{ save: [server: Server]; close: [] }>();
+const { t } = useI18n();
 
 const form = reactive({
   type_: "trojan" as "trojan" | "shadowsocks",
@@ -59,28 +61,32 @@ function submit() {
     udp: form.udp,
   });
 }
+
+function errorText(code: string) {
+  return code === "invalid" ? t("servers.invalid") : t("servers.required");
+}
 </script>
 
 <template>
   <div v-if="open" class="overlay">
     <form class="modal" @submit.prevent="submit">
-      <h2>{{ editing ? "Edit Server" : "Add Server" }}</h2>
-      <label>Type
+      <h2>{{ editing ? t("servers.edit") : t("servers.add") }}</h2>
+      <label>{{ t("servers.type") }}
         <select v-model="form.type_">
           <option value="trojan">Trojan</option>
           <option value="shadowsocks">Shadowsocks</option>
         </select>
       </label>
-      <label>Name <input id="name" v-model="form.name" /><span v-if="errors.name">{{ errors.name }}</span></label>
-      <label>Host <input id="host" v-model="form.host" /><span v-if="errors.host">{{ errors.host }}</span></label>
-      <label>Port <input id="port" v-model.number="form.port" type="number" /><span v-if="errors.port">{{ errors.port }}</span></label>
-      <label>Password <input id="password" v-model="form.password" type="password" /><span v-if="errors.password">{{ errors.password }}</span></label>
-      <label v-if="form.type_ === 'shadowsocks'">Cipher <input id="cipher" v-model="form.cipher" /></label>
-      <label v-if="form.type_ === 'trojan'">SNI <input id="sni" v-model="form.sni" /></label>
-      <label><input v-model="form.udp" type="checkbox" /> UDP</label>
+      <label>{{ t("servers.name") }} <input id="name" v-model="form.name" /><span v-if="errors.name">{{ errorText(errors.name) }}</span></label>
+      <label>{{ t("servers.host") }} <input id="host" v-model="form.host" /><span v-if="errors.host">{{ errorText(errors.host) }}</span></label>
+      <label>{{ t("servers.port") }} <input id="port" v-model.number="form.port" type="number" /><span v-if="errors.port">{{ errorText(errors.port) }}</span></label>
+      <label>{{ t("servers.password") }} <input id="password" v-model="form.password" type="password" /><span v-if="errors.password">{{ errorText(errors.password) }}</span></label>
+      <label v-if="form.type_ === 'shadowsocks'">{{ t("servers.cipher") }} <input id="cipher" v-model="form.cipher" /></label>
+      <label v-if="form.type_ === 'trojan'">{{ t("servers.sni") }} <input id="sni" v-model="form.sni" /></label>
+      <label><input v-model="form.udp" type="checkbox" /> {{ t("servers.udp") }}</label>
       <div class="actions">
-        <button type="button" @click="emit('close')">Cancel</button>
-        <button type="submit">{{ editing ? "Save" : "Add" }}</button>
+        <button type="button" @click="emit('close')">{{ t("servers.cancel") }}</button>
+        <button type="submit">{{ editing ? t("servers.save") : t("servers.add") }}</button>
       </div>
     </form>
   </div>

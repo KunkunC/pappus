@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { api, type AppState, type Server } from "../api";
+import { i18n } from "../i18n";
 
 interface AppStoreState extends AppState {
   logs: string[];
@@ -60,6 +61,15 @@ export const useAppStore = defineStore("app", {
     async clearLogs() {
       await api.clearLogs();
       this.logs = [];
+    },
+    async setLocale(locale: string) {
+      await api.setLocale(locale);
+      try {
+        localStorage.setItem("pappus-locale", locale);
+      } catch {
+        // localStorage unavailable: keep in-memory switch only.
+      }
+      i18n.global.locale.value = locale as "zh-CN" | "en";
     },
   },
 });

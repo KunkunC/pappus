@@ -159,3 +159,13 @@ pub async fn clear_logs(state: State<'_, AppState>) -> Result<(), String> {
     state.logs.clear();
     Ok(())
 }
+
+#[tauri::command]
+pub async fn set_locale(state: State<'_, AppState>, locale: String) -> Result<(), String> {
+    let _ = &state;
+    let mut cfg = load_cfg()?;
+    cfg.i18n = locale;
+    ConfigStore::new(config_path())
+        .save(&cfg)
+        .map_err(|e| e.to_string())
+}
