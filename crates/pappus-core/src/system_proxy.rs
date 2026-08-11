@@ -74,6 +74,17 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+fn apple_quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn osascript_command(script: &str) -> String {
+    format!(
+        "do shell script {} with administrator privileges",
+        apple_quote(script)
+    )
+}
+
 pub fn macos_set_proxy_commands(
     service: &str,
     endpoints: &Endpoints,
@@ -147,10 +158,7 @@ pub fn macos_active_service() -> Option<String> {
 }
 
 fn run_osascript(script: &str) -> Result<(), SystemProxyError> {
-    let wrapped = format!(
-        "do shell script {} with administrator privileges",
-        sh_quote(script)
-    );
+    let wrapped = osascript_command(script);
     let out = Command::new("osascript")
         .args(["-e", &wrapped])
         .output()
@@ -303,6 +311,21 @@ impl SystemProxy for KdeProxy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn osascript_uses_apple_double_quotes() {
+        let cmd = osascript_command("networksetup -setwebproxy 'Wi-Fi' 127.0.0.1 1080");
+        assert_eq!(
+            cmd,
+            "do shell script \"networksetup -setwebproxy 'Wi-Fi' 127.0.0.1 1080\" with administrator privileges"
+        );
+    }
+
+    #[test]
+    fn osascript_escapes_inner_quotes() {
+        let cmd = osascript_command("echo \"a\"");
+        assert!(cmd.contains("echo \\\"a\\\""));
+    }
 
     fn endpoints() -> Endpoints {
         Endpoints {
