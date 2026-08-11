@@ -151,14 +151,22 @@ fn run_osascript(script: &str) -> Result<(), SystemProxyError> {
         "do shell script {} with administrator privileges",
         sh_quote(script)
     );
-    let status = Command::new("osascript")
+    let out = Command::new("osascript")
         .args(["-e", &wrapped])
-        .status()
+        .output()
         .map_err(|e| SystemProxyError::CommandFailed(e.to_string()))?;
-    if status.success() {
+    if out.status.success() {
         Ok(())
     } else {
-        Err(SystemProxyError::PermissionDenied)
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let detail = if detail.is_empty() {
+            format!("exit code {}", out.status.code().unwrap_or(-1))
+        } else {
+            detail
+        };
+        Err(SystemProxyError::CommandFailed(format!(
+            "osascript: {detail}"
+        )))
     }
 }
 
@@ -171,11 +179,13 @@ impl SystemProxy for MacSystemProxy {
         if cmds.is_empty() {
             return Ok(());
         }
+        tracing::info!("requesting admin authorization to set macOS system proxy");
         run_osascript(&cmds.join(" && "))
     }
 
     fn clear(&self) -> Result<(), SystemProxyError> {
         let service = macos_active_service().ok_or(SystemProxyError::UnsupportedDesktop)?;
+        tracing::info!("requesting admin authorization to clear macOS system proxy");
         run_osascript(&macos_clear_commands(&service).join(" && "))
     }
 }
