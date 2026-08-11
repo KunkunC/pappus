@@ -138,9 +138,17 @@ fn spawn_output_reader(pipe: Option<tokio::process::ChildStderr>, tag: &'static 
         return;
     };
     tokio::spawn(async move {
-        let mut lines = BufReader::new(stderr).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
-            let line = strip_ansi(&line).trim().to_string();
+        let mut reader = BufReader::new(stderr);
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            match reader.read_until(b'\n', &mut buf).await {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+            let raw = String::from_utf8_lossy(&buf);
+            let line = sanitize_log_line(&raw);
             if line.is_empty() {
                 continue;
             }
@@ -151,6 +159,18 @@ fn spawn_output_reader(pipe: Option<tokio::process::ChildStderr>, tag: &'static 
             }
         }
     });
+}
+
+fn sanitize_log_line(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for c in strip_ansi(input).chars() {
+        // 丢弃替换字符与控制字符（保留换行/制表），避免日志出现"带叉的框"
+        if c == '\u{fffd}' || (c < ' ' && c != '\t' && c != '\n') {
+            continue;
+        }
+        out.push(c);
+    }
+    out.trim().to_string()
 }
 
 fn strip_ansi(input: &str) -> String {
@@ -202,6 +222,12 @@ mod tests {
         let raw = "\u{1b}[31mERROR\u{1b}[0m line";
         assert_eq!(strip_ansi(raw), "ERROR line");
         assert_eq!(strip_ansi("plain"), "plain");
+    }
+
+    #[test]
+    fn sanitizes_control_and_replacement_chars() {
+        assert_eq!(sanitize_log_line("ok\u{fffd}\u{0007}done"), "okdone");
+        assert_eq!(sanitize_log_line("\u{1b}[36mINFO\u{1b}[0m x"), "INFO x");
     }
 
     fn stub(code: i32) -> (std::path::PathBuf, tempfile::TempDir) {

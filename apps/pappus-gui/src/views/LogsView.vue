@@ -8,8 +8,18 @@ const { t } = useI18n();
 const filter = ref("");
 let timer: ReturnType<typeof setInterval> | undefined;
 
+function clean(line: string): string {
+  return line
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .replace(/\u0000/g, "")
+    .replace(/\uFFFD/g, "")
+    .trim();
+}
+
 const visible = computed(() =>
-  store.logs.filter((l) => !filter.value || l.includes(filter.value))
+  store.logs
+    .map(clean)
+    .filter((l) => !filter.value || l.includes(filter.value))
 );
 
 onMounted(() => {
@@ -22,7 +32,7 @@ onUnmounted(() => {
 });
 
 async function copyAll() {
-  await navigator.clipboard.writeText(store.logs.join("\n"));
+  await navigator.clipboard.writeText(store.logs.map(clean).filter(Boolean).join("\n"));
 }
 </script>
 
