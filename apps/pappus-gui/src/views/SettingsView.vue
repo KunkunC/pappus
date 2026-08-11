@@ -70,6 +70,7 @@ async function submit() {
         <label>
           {{ t("settings.mode") }}
           <select v-model="form.mode">
+            <option value="local">{{ t("settings.modes.local") }}</option>
             <option value="manual">{{ t("settings.modes.manual") }}</option>
             <option value="pac">{{ t("settings.modes.pac") }}</option>
             <option value="global">{{ t("settings.modes.global") }}</option>

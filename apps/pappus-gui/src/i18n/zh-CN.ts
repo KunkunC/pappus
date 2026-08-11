@@ -65,9 +65,15 @@ export default {
   settings: {
     title: "设置",
     mode: "代理模式",
-    modes: { manual: "本地", pac: "PAC", global: "全局" },
+    modes: {
+      local: "本地（直连）",
+      manual: "仅本地端口",
+      pac: "PAC",
+      global: "全局",
+    },
     modeHint: {
-      manual: "仅运行本地 SOCKS/HTTP 代理，不修改系统代理、不影响内网、无需密码",
+      local: "直连，不走任何代理",
+      manual: "内核运行并开放本地 SOCKS/HTTP 端口，不修改系统代理（客户端手动配置）",
       pac: "系统代理指向本地 PAC 服务，按规则分流",
       global: "系统代理指向本地端口，全部流量走代理（需要授权）",
     },

@@ -61,6 +61,10 @@ fn run_with_missing_binary_fails() {
         .assert()
         .success();
     bin(dir.path())
+        .args(["mode", "set", "manual"])
+        .assert()
+        .success();
+    bin(dir.path())
         .args(["run", "--singbox-bin", "/nonexistent/sing-box"])
         .assert()
         .failure()
@@ -70,6 +74,10 @@ fn run_with_missing_binary_fails() {
 #[test]
 fn run_without_bin_reports_config_error() {
     let dir = tempfile::tempdir().unwrap();
+    bin(dir.path())
+        .args(["mode", "set", "manual"])
+        .assert()
+        .success();
     bin(dir.path())
         .args(["run"])
         .assert()

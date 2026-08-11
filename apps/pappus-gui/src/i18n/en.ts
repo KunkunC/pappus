@@ -65,9 +65,15 @@ export default {
   settings: {
     title: "Settings",
     mode: "Proxy Mode",
-    modes: { global: "Global", pac: "PAC", manual: "Manual" },
+    modes: {
+      local: "Local (Direct)",
+      manual: "Local Ports Only",
+      pac: "PAC",
+      global: "Global",
+    },
     modeHint: {
-      manual: "Run local SOCKS/HTTP proxy only. System proxy untouched, no password needed.",
+      local: "Direct connection, no proxy.",
+      manual: "Kernel runs with local SOCKS/HTTP ports open. System proxy untouched (configure clients manually).",
       pac: "System proxy points to the local PAC service.",
       global: "System proxy points to the local port; all traffic goes through proxy.",
     },

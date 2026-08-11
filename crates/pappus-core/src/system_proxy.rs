@@ -223,7 +223,7 @@ pub fn macos_set_proxy_commands(
             endpoints.pac.port(),
             sh_quote(service)
         )],
-        ProxyMode::Manual => vec![],
+        ProxyMode::Manual | ProxyMode::Local => vec![],
     }
 }
 
@@ -348,7 +348,7 @@ pub fn gsettings_proxy_pairs(endpoints: &Endpoints, mode: ProxyMode) -> Vec<(Str
                 format!("http://127.0.0.1:{}/proxy.pac", endpoints.pac.port()),
             ),
         ],
-        ProxyMode::Manual => vec![("mode".into(), "none".into())],
+        ProxyMode::Manual | ProxyMode::Local => vec![("mode".into(), "none".into())],
     }
 }
 
@@ -394,7 +394,7 @@ pub fn kde_proxy_pairs(endpoints: &Endpoints, mode: ProxyMode) -> Vec<(String, S
                 format!("http://127.0.0.1:{}/proxy.pac", endpoints.pac.port()),
             ),
         ],
-        ProxyMode::Manual => vec![("ProxyType".into(), "0".into())],
+        ProxyMode::Manual | ProxyMode::Local => vec![("ProxyType".into(), "0".into())],
     }
 }
 

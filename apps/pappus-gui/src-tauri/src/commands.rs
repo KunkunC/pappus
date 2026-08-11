@@ -264,6 +264,9 @@ pub async fn set_proxy_enabled(
         }
         tracing::info!("proxy enable requested");
         let cfg = load_cfg()?;
+        if cfg.mode == ProxyMode::Local {
+            return Err("本地模式为直连，无需开启代理；请切换到 仅本地端口 / PAC / 全局".into());
+        }
         let resolved = resolve_singbox_bin(
             bin.or_else(|| cfg.singbox_bin.clone()).map(PathBuf::from),
             bundled_bin(&app),
@@ -397,7 +400,8 @@ pub async fn update_settings(
     cfg.mode = match settings.mode.as_str() {
         "global" => ProxyMode::Global,
         "pac" => ProxyMode::Pac,
-        _ => ProxyMode::Manual,
+        "manual" => ProxyMode::Manual,
+        _ => ProxyMode::Local,
     };
     cfg.proxy.mixed_port = settings.mixed_port;
     cfg.proxy.pac_port = settings.pac_port;
@@ -427,13 +431,26 @@ pub async fn set_mode(
     let new_mode = match mode.as_str() {
         "global" => ProxyMode::Global,
         "pac" => ProxyMode::Pac,
-        _ => ProxyMode::Manual,
+        "manual" => ProxyMode::Manual,
+        _ => ProxyMode::Local,
     };
     cfg.mode = new_mode;
     ConfigStore::new(config_path())
         .save(&cfg)
         .map_err(|e| e.to_string())?;
-    let manager = state.manager.lock().await;
+    let mut manager = state.manager.lock().await;
+    if new_mode == ProxyMode::Local {
+        tracing::info!("switch to local(direct): stopping kernel and clearing system proxy");
+        manager.stop().await.map_err(|e| e.to_string())?;
+        if let Ok(proxy) = default_proxy() {
+            let _ = proxy.clear();
+        }
+        if let Some((_, tx)) = state.pac.lock().await.take() {
+            let _ = tx.send(true);
+        }
+        *state.warning.lock().await = None;
+        return Ok(());
+    }
     if manager.is_running() {
         let mut pac_guard = state.pac.lock().await;
         let gfw = gfwlist_path(&app);

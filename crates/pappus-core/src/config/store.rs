@@ -76,7 +76,7 @@ mod tests {
         let cfg = AppConfig::default();
         assert_eq!(cfg.proxy.mixed_port, 1080);
         assert_eq!(cfg.proxy.pac_port, 8090);
-        assert_eq!(cfg.mode, crate::config::model::ProxyMode::Manual);
+        assert_eq!(cfg.mode, crate::config::model::ProxyMode::Local);
     }
 
     #[test]

@@ -135,6 +135,7 @@ enum ModeCmd {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ModeArg {
+    Local,
     Global,
     Pac,
     Manual,
@@ -143,6 +144,7 @@ enum ModeArg {
 impl From<ModeArg> for ProxyMode {
     fn from(m: ModeArg) -> Self {
         match m {
+            ModeArg::Local => ProxyMode::Local,
             ModeArg::Global => ProxyMode::Global,
             ModeArg::Pac => ProxyMode::Pac,
             ModeArg::Manual => ProxyMode::Manual,
@@ -448,6 +450,12 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
         Ok(v) => v,
         Err(e) => return fail("config", e.to_string()),
     };
+    if cfg.mode == ProxyMode::Local {
+        return fail(
+            "backend",
+            "本地模式为直连，无需运行代理；请切换到 仅本地端口 / PAC / 全局".into(),
+        );
+    }
     let _log_handle = init_logging(&cfg.logs, &config_dir().join("logs"));
     let bin = match resolve_singbox_bin(
         singbox_bin.or_else(|| cfg.singbox_bin.clone().map(PathBuf::from)),

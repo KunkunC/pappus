@@ -81,6 +81,7 @@ onUnmounted(() => {
             <input
               type="checkbox"
               :checked="store.proxy_enabled"
+              :disabled="store.mode === 'local'"
               @change="store.toggleProxy(($event.target as HTMLInputElement).checked)"
             />
             <span class="track"></span>
@@ -95,6 +96,9 @@ onUnmounted(() => {
         </div>
         <div v-if="store.mode === 'manual'" class="status-line muted">
           {{ t("status.localOnly") }} · 127.0.0.1:{{ store.settings?.mixedPort ?? 1080 }}
+        </div>
+        <div v-if="store.mode === 'local'" class="status-line muted">
+          {{ t("settings.modeHint.local") }}
         </div>
         <div class="status-line muted">{{ t("status.backend") }}: {{ store.backend_status }}</div>
       </div>

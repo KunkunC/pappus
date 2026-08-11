@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyMode {
+    Local,
     Global,
     Pac,
     Manual,
@@ -119,7 +120,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             version: 1,
-            mode: ProxyMode::Manual,
+            mode: ProxyMode::Local,
             proxy: ProxySettings::default(),
             selected_server: None,
             servers: Vec::new(),
