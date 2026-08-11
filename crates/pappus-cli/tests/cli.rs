@@ -76,3 +76,17 @@ fn run_without_bin_reports_config_error() {
         .failure()
         .stdout(predicate::str::contains("not configured"));
 }
+
+#[test]
+fn proxy_dry_run_prints_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    bin(dir.path())
+        .args(["proxy", "apply", "--mode", "pac", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"ok\": true"));
+    bin(dir.path())
+        .args(["proxy", "clear", "--dry-run"])
+        .assert()
+        .success();
+}

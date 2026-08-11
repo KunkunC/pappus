@@ -1,10 +1,14 @@
 use clap::{Parser, Subcommand, ValueEnum};
-use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::model::{ProxyMode, Server, ServerType};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::config::{config_path, lock_path};
+use pappus_core::runtime::{endpoints_from_cfg, ProxyRuntime};
 use pappus_core::server::{add_server, remove_server, update_server};
+use pappus_core::system_proxy::{
+    default_proxy, detect, gsettings_proxy_pairs, kde_proxy_pairs, macos_active_service,
+    macos_clear_commands, macos_set_proxy_commands, Endpoints, SystemProxyKind,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -42,6 +46,10 @@ enum Commands {
     Status {
         #[arg(long, default_value_t = false)]
         json: bool,
+    },
+    Proxy {
+        #[command(subcommand)]
+        cmd: ProxyCmd,
     },
 }
 
@@ -129,6 +137,20 @@ enum ConfigCmd {
     Validate,
 }
 
+#[derive(Subcommand)]
+enum ProxyCmd {
+    Apply {
+        #[arg(long)]
+        mode: Option<ModeArg>,
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+    },
+    Clear {
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
 #[derive(Serialize)]
 struct CliResult {
     ok: bool,
@@ -189,6 +211,7 @@ fn main() {
         } => validate_cmd(),
         Commands::Servers { cmd } => servers_cmd(cmd),
         Commands::Run { singbox_bin } => run_cmd(singbox_bin),
+        Commands::Proxy { cmd } => proxy_cmd(cmd),
     };
     print_result(result);
 }
@@ -352,18 +375,22 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
             None => return fail("backend", "singbox binary not configured".into()),
         },
     };
-    let mut manager = CoreManager::new();
-    if let Err(e) = manager.acquire_lock(&lock_path()) {
+    let proxy = match default_proxy() {
+        Ok(p) => p,
+        Err(e) => return fail("unsupported-desktop", e.to_string()),
+    };
+    let mut rt = ProxyRuntime::new(cfg, proxy);
+    if let Some(path) = gfwlist_path() {
+        rt = rt.with_gfwlist(path);
+    }
+    if let Err(e) = rt.manager.acquire_lock(&lock_path()) {
         return fail("lock", format!("another instance is running: {e}"));
     }
-    let sb_cfg = match build_singbox_config(&cfg) {
-        Ok(v) => v,
-        Err(e) => return fail("backend", e.to_string()),
-    };
     let (tx, rx) = watch::channel(false);
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    rt.block_on(async move {
-        let supervise = manager.run_supervised(&bin, &sb_cfg, rx);
+    let async_rt = tokio::runtime::Runtime::new().unwrap();
+    async_rt.block_on(async move {
+        let mut rt = rt;
+        let supervise = rt.run_supervised(&bin, rx);
         tokio::pin!(supervise);
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {
@@ -378,4 +405,96 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
         }
         ok(json!({ "stopped": true }))
     })
+}
+
+fn gfwlist_path() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("PAPPUS_GFWLIST") {
+        return Some(PathBuf::from(p));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let p = dir.join("resources/gfwlist.txt");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    let p = PathBuf::from("resources/gfwlist.txt");
+    p.exists().then_some(p)
+}
+
+fn dry_run_commands(mode: &ProxyMode, endpoints: &Endpoints) -> Result<Vec<String>, String> {
+    match detect() {
+        SystemProxyKind::MacOS => {
+            let service = macos_active_service().unwrap_or_else(|| "Wi-Fi".into());
+            Ok(macos_set_proxy_commands(&service, endpoints, *mode))
+        }
+        SystemProxyKind::GSettings => Ok(gsettings_proxy_pairs(endpoints, *mode)
+            .into_iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect()),
+        SystemProxyKind::Kde => Ok(kde_proxy_pairs(endpoints, *mode)
+            .into_iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect()),
+        SystemProxyKind::Unsupported => Err("unsupported desktop environment".into()),
+    }
+}
+
+fn dry_run_clear_commands() -> Result<Vec<String>, String> {
+    match detect() {
+        SystemProxyKind::MacOS => {
+            let service = macos_active_service().unwrap_or_else(|| "Wi-Fi".into());
+            Ok(macos_clear_commands(&service))
+        }
+        SystemProxyKind::GSettings => Ok(vec!["mode=none".into()]),
+        SystemProxyKind::Kde => Ok(vec!["ProxyType=0".into()]),
+        SystemProxyKind::Unsupported => Err("unsupported desktop environment".into()),
+    }
+}
+
+fn proxy_cmd(cmd: ProxyCmd) -> CliResult {
+    let (_, cfg) = match load() {
+        Ok(v) => v,
+        Err(e) => return fail("config", e.to_string()),
+    };
+    match cmd {
+        ProxyCmd::Apply { mode, dry_run } => {
+            let mode = mode.map(|m| m.into()).unwrap_or(cfg.mode);
+            let endpoints = match endpoints_from_cfg(&cfg) {
+                Ok(e) => e,
+                Err(e) => return fail("runtime", e.to_string()),
+            };
+            if dry_run {
+                return match dry_run_commands(&mode, &endpoints) {
+                    Ok(commands) => ok(json!({ "mode": mode, "commands": commands })),
+                    Err(e) => fail("unsupported-desktop", e),
+                };
+            }
+            let proxy = match default_proxy() {
+                Ok(p) => p,
+                Err(e) => return fail("unsupported-desktop", e.to_string()),
+            };
+            match proxy.apply(&mode, &endpoints) {
+                Ok(()) => ok(json!({ "applied": mode })),
+                Err(e) => fail("proxy", e.to_string()),
+            }
+        }
+        ProxyCmd::Clear { dry_run } => {
+            if dry_run {
+                return match dry_run_clear_commands() {
+                    Ok(commands) => ok(json!({ "commands": commands })),
+                    Err(e) => fail("unsupported-desktop", e),
+                };
+            }
+            let proxy = match default_proxy() {
+                Ok(p) => p,
+                Err(e) => return fail("unsupported-desktop", e.to_string()),
+            };
+            match proxy.clear() {
+                Ok(()) => ok(json!({ "cleared": true })),
+                Err(e) => fail("proxy", e.to_string()),
+            }
+        }
+    }
 }

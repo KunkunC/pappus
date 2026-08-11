@@ -2,6 +2,7 @@ pub mod backend;
 pub mod config;
 pub mod logging;
 pub mod pac;
+pub mod runtime;
 pub mod server;
 pub mod share_link;
 pub mod system_proxy;
