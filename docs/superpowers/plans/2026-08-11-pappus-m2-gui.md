@@ -445,14 +445,14 @@ git commit -m "feat(core): configurable sing-box path and log ring clear"
 - Consumes: `config::{config_dir, config_path, lock_path}`、`config::store::ConfigStore`、`config::model::{AppConfig, Server, ProxyMode}`、`server::{add_server, update_server, remove_server, select_server, test_latency}`、`backend::config::build_singbox_config`、`backend::manager::CoreManager`、`logging::{init_logging, LogHandle}`
 - Produces: `commands::{AppState, get_state, add_server, update_server, remove_server, select_server, set_proxy_enabled, test_latency, get_logs, clear_logs}`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `apps/pappus-gui/src-tauri/src/commands.rs` 中实现前先建门禁检查：
 
 Run: `cd apps/pappus-gui/src-tauri && RUSTUP_TOOLCHAIN=1.87.0-aarch64-apple-darwin cargo check`
 Expected: FAIL（commands.rs 不存在或引用未解析）
 
-- [ ] **Step 2: 实现 commands.rs**
+- [x] **Step 2: 实现 commands.rs**
 
 ```rust
 use pappus_core::backend::config::build_singbox_config;
@@ -604,7 +604,7 @@ pub async fn clear_logs(state: State<'_, AppState>) -> Result<(), String> {
 
 > 说明：命令签名中出现 `State` 的可以忽略参数（用 `let _ = &state;`），保持接口一致便于前端调用；`json` 导入在 get_state 未用到时可删除（由 clippy 决定）。
 
-- [ ] **Step 3: 修改 main.rs 注册状态与命令**
+- [x] **Step 3: 修改 main.rs 注册状态与命令**
 
 ```rust
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -651,12 +651,12 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 pappus-core = { path = "../../../crates/pappus-core" }
 ```
 
-- [ ] **Step 4: 门禁**
+- [x] **Step 4: 门禁**
 
 Run: `cd apps/pappus-gui/src-tauri && RUSTUP_TOOLCHAIN=1.87.0-aarch64-apple-darwin cargo check`、`cargo clippy -- -D warnings`、`cargo fmt --check`；再跑 workspace 门禁
 Expected: 全部 PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A

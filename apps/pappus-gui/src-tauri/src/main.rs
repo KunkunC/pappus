@@ -1,7 +1,35 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+
+use commands::AppState;
+use pappus_core::backend::manager::CoreManager;
+use pappus_core::config::store::ConfigStore;
+use pappus_core::config::{config_dir, config_path, lock_path};
+use pappus_core::logging::init_logging;
+
 fn main() {
+    let store = ConfigStore::new(config_path());
+    let cfg = store.load().unwrap_or_default();
+    let logs = init_logging(&cfg.logs, &config_dir().join("logs"));
+    let mut manager = CoreManager::new();
+    let _ = manager.acquire_lock(&lock_path());
     tauri::Builder::default()
+        .manage(AppState {
+            manager: tokio::sync::Mutex::new(manager),
+            logs,
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_state,
+            commands::add_server,
+            commands::update_server,
+            commands::remove_server,
+            commands::select_server,
+            commands::set_proxy_enabled,
+            commands::test_latency,
+            commands::get_logs,
+            commands::clear_logs,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
