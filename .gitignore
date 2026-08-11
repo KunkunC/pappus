@@ -1,5 +1,6 @@
 target/
 apps/pappus-gui/src-tauri/gen/
+resources/sing-box/sing-box
 
 node_modules/
 dist/
