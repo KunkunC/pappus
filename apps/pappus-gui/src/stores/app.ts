@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { api, type AppState, type Server, type Settings, type Subscription } from "../api";
 import { i18n } from "../i18n";
+import { applyTheme } from "../theme";
 
 interface AppStoreState extends AppState {
   logs: string[];
@@ -98,6 +99,7 @@ export const useAppStore = defineStore("app", {
     async loadSettings() {
       try {
         this.settings = await api.getSettings();
+        applyTheme(this.settings.theme);
       } catch {
         // Tauri unavailable (tests): keep current settings.
       }
@@ -105,6 +107,8 @@ export const useAppStore = defineStore("app", {
     async saveSettings(settings: Settings) {
       await api.updateSettings(settings);
       this.settings = settings;
+      applyTheme(settings.theme);
+      localStorage.setItem("pappus-theme", settings.theme);
       if (settings.mode !== this.mode) {
         await this.setMode(settings.mode);
       }

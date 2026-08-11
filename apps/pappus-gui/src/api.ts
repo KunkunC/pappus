@@ -40,6 +40,7 @@ export interface Settings {
   customRules: string[];
   language: string;
   logLevel: string;
+  theme: "system" | "light" | "dark";
 }
 
 export const api = {

@@ -3,7 +3,7 @@ use pappus_core::backend::binary::{kernel_info, resolve_singbox_bin, KernelInfo}
 use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::config_path;
-use pappus_core::config::model::{AppConfig, ProxyMode, Server, Subscription};
+use pappus_core::config::model::{AppConfig, ProxyMode, Server, Subscription, Theme};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::logging::LogHandle;
 use pappus_core::pac::PacServer;
@@ -44,6 +44,7 @@ pub struct SettingsPayload {
     pub custom_rules: Vec<String>,
     pub language: String,
     pub log_level: String,
+    pub theme: String,
 }
 
 #[derive(Serialize)]
@@ -356,6 +357,10 @@ pub async fn get_settings() -> Result<SettingsPayload, String> {
         custom_rules: cfg.pac.custom_rules,
         language: cfg.i18n,
         log_level: cfg.logs.level,
+        theme: serde_json::to_value(cfg.theme)
+            .ok()
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+            .unwrap_or_else(|| "system".into()),
     })
 }
 
@@ -379,6 +384,11 @@ pub async fn update_settings(
     cfg.pac.custom_rules = settings.custom_rules;
     cfg.i18n = settings.language;
     cfg.logs.level = settings.log_level;
+    cfg.theme = match settings.theme.as_str() {
+        "light" => Theme::Light,
+        "dark" => Theme::Dark,
+        _ => Theme::System,
+    };
     ConfigStore::new(config_path())
         .save(&cfg)
         .map_err(|e| e.to_string())

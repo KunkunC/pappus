@@ -61,6 +61,8 @@ export default {
     rules: "自定义规则",
     language: "语言",
     logLevel: "日志级别",
+    theme: "外观",
+    themes: { system: "跟随系统", light: "浅色", dark: "深色" },
     clearLogs: "清空日志",
     about: "关于",
   },

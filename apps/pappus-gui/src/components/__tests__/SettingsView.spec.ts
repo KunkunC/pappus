@@ -26,6 +26,7 @@ describe("SettingsView", () => {
       customRules: [],
       language: "zh-CN",
       logLevel: "info",
+      theme: "system",
     };
     const wrapper = mount(SettingsView, { global: { plugins: [i18n] } });
     expect((wrapper.find("#mixed-port").element as HTMLInputElement).value).toBe("1080");

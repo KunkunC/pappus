@@ -8,6 +8,15 @@ pub enum ProxyMode {
     Manual,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProxySettings {
     pub mixed_port: u16,
@@ -99,6 +108,7 @@ pub struct AppConfig {
     pub subscriptions: Vec<Subscription>,
     pub pac: PacSettings,
     pub logs: LogSettings,
+    pub theme: Theme,
     pub singbox_bin: Option<String>,
     pub i18n: String,
 }
@@ -114,6 +124,7 @@ impl Default for AppConfig {
             subscriptions: Vec::new(),
             pac: PacSettings::default(),
             logs: LogSettings::default(),
+            theme: Theme::System,
             singbox_bin: None,
             i18n: "zh-CN".to_string(),
         }

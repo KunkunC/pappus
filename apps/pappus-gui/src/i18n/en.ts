@@ -61,6 +61,8 @@ export default {
     rules: "Custom Rules",
     language: "Language",
     logLevel: "Log Level",
+    theme: "Appearance",
+    themes: { system: "Follow System", light: "Light", dark: "Dark" },
     clearLogs: "Clear Logs",
     about: "About",
   },

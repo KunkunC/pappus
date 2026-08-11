@@ -125,6 +125,21 @@ mod tests {
     }
 
     #[test]
+    fn theme_default_and_roundtrip() {
+        let cfg = AppConfig::default();
+        assert_eq!(cfg.theme, crate::config::model::Theme::System);
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::new(dir.path().join("config.json"));
+        let mut cfg = AppConfig::default();
+        cfg.theme = crate::config::model::Theme::Dark;
+        store.save(&cfg).unwrap();
+        assert_eq!(
+            store.load().unwrap().theme,
+            crate::config::model::Theme::Dark
+        );
+    }
+
+    #[test]
     fn config_dir_respects_env() {
         std::env::set_var("PAPPUS_CONFIG_DIR", "/tmp/pappus-test-dir");
         assert_eq!(

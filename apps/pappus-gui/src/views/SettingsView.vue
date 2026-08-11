@@ -20,6 +20,7 @@ const form = reactive({
   customRules: "",
   language: "zh-CN",
   logLevel: "info",
+  theme: "system" as "system" | "light" | "dark",
 });
 
 onMounted(async () => {
@@ -45,6 +46,7 @@ async function submit() {
       .filter(Boolean),
     language: form.language,
     logLevel: form.logLevel,
+    theme: form.theme,
   };
   emit("save", settings);
   saving.value = true;
@@ -109,6 +111,14 @@ async function submit() {
           <option value="info">info</option>
           <option value="warn">warn</option>
           <option value="error">error</option>
+        </select>
+      </label>
+      <label>
+        {{ t("settings.theme") }}
+        <select v-model="form.theme">
+          <option value="system">{{ t("settings.themes.system") }}</option>
+          <option value="light">{{ t("settings.themes.light") }}</option>
+          <option value="dark">{{ t("settings.themes.dark") }}</option>
         </select>
       </label>
       <div class="actions">
