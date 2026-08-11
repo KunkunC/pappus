@@ -1,0 +1,194 @@
+use fs2::FileExt;
+use serde_json::Value;
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use thiserror::Error;
+use tokio::process::{Child, Command};
+use tokio::sync::watch;
+
+#[derive(Debug, Error)]
+pub enum ProcessError {
+    #[error("backend already running")]
+    AlreadyRunning,
+    #[error("lock held by another instance")]
+    LockHeld,
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("json: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("too many restarts")]
+    TooManyRestarts,
+    #[error("child exited with code {0}")]
+    ChildExited(i32),
+}
+
+pub struct CoreManager {
+    child: Option<Child>,
+    lock: Option<File>,
+    restarts: Vec<Instant>,
+    max_restarts: u32,
+    window: Duration,
+}
+
+impl CoreManager {
+    pub fn new() -> Self {
+        Self {
+            child: None,
+            lock: None,
+            restarts: Vec::new(),
+            max_restarts: 3,
+            window: Duration::from_secs(30),
+        }
+    }
+
+    pub fn acquire_lock(&mut self, lock_path: &Path) -> Result<(), ProcessError> {
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(lock_path)?;
+        file.try_lock_exclusive()
+            .map_err(|_| ProcessError::LockHeld)?;
+        self.lock = Some(file);
+        Ok(())
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.child.is_some()
+    }
+
+    fn temp_config_path() -> PathBuf {
+        std::env::temp_dir().join("pappus-singbox.json")
+    }
+
+    pub async fn start(&mut self, bin: &Path, config: &Value) -> Result<(), ProcessError> {
+        if self.child.is_some() {
+            return Err(ProcessError::AlreadyRunning);
+        }
+        let cfg_path = Self::temp_config_path();
+        std::fs::write(&cfg_path, serde_json::to_vec(config)?)?;
+        let child = Command::new(bin)
+            .arg("run")
+            .arg("-c")
+            .arg(&cfg_path)
+            .kill_on_drop(true)
+            .spawn()?;
+        self.child = Some(child);
+        Ok(())
+    }
+
+    pub async fn stop(&mut self) -> Result<(), ProcessError> {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        }
+        Ok(())
+    }
+
+    pub async fn run_supervised(
+        &mut self,
+        bin: &Path,
+        config: &Value,
+        mut stop: watch::Receiver<bool>,
+    ) -> Result<(), ProcessError> {
+        loop {
+            if *stop.borrow() {
+                self.stop().await?;
+                return Ok(());
+            }
+            self.start(bin, config).await?;
+            let exit = tokio::select! {
+                _ = stop.changed() => {
+                    self.stop().await?;
+                    return Ok(());
+                }
+                status = self.child.as_mut().expect("child just started").wait() => status,
+            };
+            self.child = None;
+            let code = exit.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
+            if *stop.borrow() {
+                return Ok(());
+            }
+            if code != 0 {
+                return Err(ProcessError::ChildExited(code));
+            }
+            self.restarts.push(Instant::now());
+            self.restarts.retain(|t| t.elapsed() < self.window);
+            if self.restarts.len() as u32 > self.max_restarts {
+                return Err(ProcessError::TooManyRestarts);
+            }
+            tokio::time::sleep(Duration::from_secs(1 << (self.restarts.len() - 1))).await;
+        }
+    }
+}
+
+impl Default for CoreManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::os::unix::fs::PermissionsExt;
+    use tokio::sync::watch;
+
+    fn stub(code: i32) -> (std::path::PathBuf, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("stub");
+        std::fs::write(&p, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (p, dir)
+    }
+
+    #[tokio::test]
+    async fn lock_is_exclusive() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("pappus.lock");
+        let mut m1 = CoreManager::new();
+        let mut m2 = CoreManager::new();
+        m1.acquire_lock(&lock_path).unwrap();
+        assert!(matches!(
+            m2.acquire_lock(&lock_path),
+            Err(ProcessError::LockHeld)
+        ));
+    }
+
+    #[tokio::test]
+    async fn start_and_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = CoreManager::new();
+        m.acquire_lock(&dir.path().join("pappus.lock")).unwrap();
+        let (bin, _keep) = stub(0);
+        m.start(&bin, &json!({"x": 1})).await.unwrap();
+        assert!(m.is_running());
+        m.stop().await.unwrap();
+        assert!(!m.is_running());
+    }
+
+    #[tokio::test]
+    async fn nonzero_exit_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = CoreManager::new();
+        m.acquire_lock(&dir.path().join("pappus.lock")).unwrap();
+        let (_tx, rx) = watch::channel(false);
+        let (bin, _keep) = stub(1);
+        let err = m.run_supervised(&bin, &json!({"x": 1}), rx).await;
+        assert!(matches!(err, Err(ProcessError::ChildExited(1))));
+    }
+
+    #[tokio::test]
+    async fn too_many_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = CoreManager::new();
+        m.acquire_lock(&dir.path().join("pappus.lock")).unwrap();
+        let (_tx, rx) = watch::channel(false);
+        let (bin, _keep) = stub(0);
+        let err = m.run_supervised(&bin, &json!({"x": 1}), rx).await;
+        assert!(matches!(err, Err(ProcessError::TooManyRestarts)));
+    }
+}
