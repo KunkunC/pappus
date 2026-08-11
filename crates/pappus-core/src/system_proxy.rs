@@ -5,7 +5,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum SystemProxyError {
-    #[error("permission denied")]
+    #[error("permission denied (macOS 需要管理员授权以设置系统代理)")]
     PermissionDenied,
     #[error("unsupported desktop environment")]
     UnsupportedDesktop,

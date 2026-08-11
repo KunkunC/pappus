@@ -73,6 +73,7 @@ onUnmounted(() => {
 
       <div class="status-card">
         <p v-if="store.error" class="error-banner">{{ store.error }}</p>
+        <p v-if="store.warning" class="warning-banner">{{ store.warning }}</p>
         <label class="switch-row">
           <span>{{ t("status.proxy") }}</span>
           <span class="switch">
@@ -200,6 +201,15 @@ onUnmounted(() => {
   border-radius: var(--radius-sm);
   background: rgba(255, 69, 58, 0.14);
   color: #ff453a;
+  font-size: 12px;
+  word-break: break-word;
+}
+.warning-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 204, 0, 0.16);
+  color: #d9a400;
   font-size: 12px;
   word-break: break-word;
 }

@@ -21,6 +21,7 @@ export const useAppStore = defineStore("app", {
     backend_status: "stopped",
     singbox_bin: null,
     kernel: null,
+    warning: null,
     logs: [],
     loading: false,
     error: null,

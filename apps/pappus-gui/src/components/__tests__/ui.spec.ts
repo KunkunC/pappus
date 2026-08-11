@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     backend_status: "stopped",
     singbox_bin: null,
     kernel: null,
+    warning: null,
   })),
 }));
 

@@ -31,6 +31,7 @@ pub struct AppState {
     pub manager: Mutex<CoreManager>,
     pub logs: LogHandle,
     pub pac: Mutex<Option<(PacServer, watch::Sender<bool>)>>,
+    pub warning: Mutex<Option<String>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -58,6 +59,7 @@ pub struct StateView {
     pub backend_status: String,
     pub singbox_bin: Option<String>,
     pub kernel: Option<KernelInfo>,
+    pub warning: Option<String>,
 }
 
 fn load_cfg() -> Result<AppConfig, String> {
@@ -117,6 +119,7 @@ pub async fn get_state(state: State<'_, AppState>, app: AppHandle) -> Result<Sta
         .into(),
         singbox_bin: cfg.singbox_bin.clone(),
         kernel,
+        warning: state.warning.lock().await.clone(),
     })
 }
 
@@ -288,10 +291,16 @@ pub async fn set_proxy_enabled(
         tracing::info!("sing-box started");
         let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
         if let Ok(proxy) = default_proxy() {
-            proxy.apply(&cfg.mode, &endpoints).map_err(|e| {
-                tracing::error!("system proxy apply failed: {e}");
-                e.to_string()
-            })?;
+            match proxy.apply(&cfg.mode, &endpoints) {
+                Ok(()) => {
+                    *state.warning.lock().await = None;
+                }
+                Err(e) => {
+                    tracing::warn!("system proxy apply failed (degraded to manual): {e}");
+                    *state.warning.lock().await =
+                        Some(format!("系统代理设置失败，已降级为本地模式：{e}"));
+                }
+            }
         }
         Ok(())
     } else {
@@ -299,7 +308,10 @@ pub async fn set_proxy_enabled(
         manager.stop().await.map_err(|e| e.to_string())?;
         tracing::info!("sing-box stopped");
         if let Ok(proxy) = default_proxy() {
-            let _ = proxy.clear();
+            if let Err(e) = proxy.clear() {
+                tracing::warn!("system proxy clear failed: {e}");
+                *state.warning.lock().await = Some(format!("系统代理还原失败：{e}"));
+            }
         }
         let mut pac_guard = state.pac.lock().await;
         if let Some((_, tx)) = pac_guard.take() {
@@ -443,9 +455,16 @@ pub async fn set_mode(
         drop(pac_guard);
         let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
         if let Ok(proxy) = default_proxy() {
-            proxy
-                .apply(&new_mode, &endpoints)
-                .map_err(|e| e.to_string())?;
+            match proxy.apply(&new_mode, &endpoints) {
+                Ok(()) => {
+                    *state.warning.lock().await = None;
+                }
+                Err(e) => {
+                    tracing::warn!("system proxy apply failed (degraded to manual): {e}");
+                    *state.warning.lock().await =
+                        Some(format!("系统代理设置失败，已降级为本地模式：{e}"));
+                }
+            }
         }
     }
     Ok(())

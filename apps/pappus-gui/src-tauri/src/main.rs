@@ -20,6 +20,7 @@ fn main() {
             manager: tokio::sync::Mutex::new(manager),
             logs,
             pac: tokio::sync::Mutex::new(None),
+            warning: tokio::sync::Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
