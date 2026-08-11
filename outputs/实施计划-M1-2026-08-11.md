@@ -2131,12 +2131,18 @@ git commit -m "chore: repo docs, GPLv3 license, CI workflow and sing-box fetch s
 
 ## M1 完成标准（对照需求文档/PRD）
 
-- [ ] workspace 可构建，`cargo test --workspace` 全绿
-- [ ] `config.json` 原子读写、校验、损坏自愈（Task 2 测试覆盖）
-- [ ] 服务器 CRUD 与延迟测试可用（Task 3）
-- [ ] `ss://` / `trojan://` 解析与生成可用（Task 4）
-- [ ] sing-box 配置生成锁定（Task 5 断言覆盖）
-- [ ] 锁文件 + 子进程启停 + 退避重启（Task 6）
-- [ ] 日志内存环 + 文件轮转 + 脱敏（Task 7）
-- [ ] CLI 全命令带 `--json` 输出（Task 8）
-- [ ] README / LICENSE / CONTRIBUTING / CI / sing-box 脚本（Task 9）
+- [x] workspace 可构建，`cargo test --workspace` 全绿
+- [x] `config.json` 原子读写、校验、损坏自愈（Task 2 测试覆盖）
+- [x] 服务器 CRUD 与延迟测试可用（Task 3）
+- [x] `ss://` / `trojan://` 解析与生成可用（Task 4）
+- [x] sing-box 配置生成锁定（Task 5 断言覆盖）
+- [x] 锁文件 + 子进程启停 + 退避重启（Task 6）
+- [x] 日志内存环 + 文件轮转 + 脱敏（Task 7）
+- [x] CLI 全命令带 `--json` 输出（Task 8）
+- [x] README / LICENSE / CONTRIBUTING / CI / sing-box 脚本（Task 9）
+
+## 执行记录（2026-08-11）
+
+- Task 1 `f731b09`、Task 2 `8b4eb75`、Task 3 `3551486`、Task 4 `6e107a0`、Task 5 `6f58358`、Task 6 `eb8e4f0`、Task 7 `1304a06`、Task 8 `d4703a8`、Task 9 `c3d96f8`
+- 门禁全绿：`cargo test --workspace`（core 26 + cli 2 + smoke 1）、`cargo clippy --workspace -- -D warnings`、`cargo fmt --check`、`bash -n scripts/fetch-singbox.sh`
+- 已接受的实现偏差：`add_server` 在无选中服务器时自动选中首个添加的服务器（更符合使用习惯，含测试覆盖）
