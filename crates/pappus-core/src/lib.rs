@@ -1,5 +1,6 @@
 pub mod config;
 pub mod server;
+pub mod share_link;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
