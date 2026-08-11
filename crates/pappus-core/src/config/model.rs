@@ -1,0 +1,119 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyMode {
+    Global,
+    Pac,
+    Manual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProxySettings {
+    pub mixed_port: u16,
+    pub pac_port: u16,
+    pub listen: String,
+    pub udp: bool,
+}
+
+impl Default for ProxySettings {
+    fn default() -> Self {
+        Self {
+            mixed_port: 1080,
+            pac_port: 8090,
+            listen: "127.0.0.1".to_string(),
+            udp: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerType {
+    Trojan,
+    Shadowsocks,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Server {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub type_: ServerType,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub password: String,
+    pub cipher: Option<String>,
+    pub sni: Option<String>,
+    pub udp: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Subscription {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub nodes: Vec<Server>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PacSettings {
+    pub use_gfwlist: bool,
+    pub custom_rules: Vec<String>,
+}
+
+impl Default for PacSettings {
+    fn default() -> Self {
+        Self {
+            use_gfwlist: true,
+            custom_rules: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogSettings {
+    pub level: String,
+    pub max_size_mb: u64,
+    pub max_files: u32,
+}
+
+impl Default for LogSettings {
+    fn default() -> Self {
+        Self {
+            level: "info".to_string(),
+            max_size_mb: 10,
+            max_files: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub version: u32,
+    pub mode: ProxyMode,
+    pub proxy: ProxySettings,
+    pub selected_server: Option<String>,
+    pub servers: Vec<Server>,
+    pub subscriptions: Vec<Subscription>,
+    pub pac: PacSettings,
+    pub logs: LogSettings,
+    pub i18n: String,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            mode: ProxyMode::Manual,
+            proxy: ProxySettings::default(),
+            selected_server: None,
+            servers: Vec::new(),
+            subscriptions: Vec::new(),
+            pac: PacSettings::default(),
+            logs: LogSettings::default(),
+            i18n: "zh-CN".to_string(),
+        }
+    }
+}
