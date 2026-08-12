@@ -27,6 +27,8 @@ use tokio::sync::watch;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+use crate::tray;
+
 pub struct AppState {
     pub manager: Mutex<CoreManager>,
     pub logs: LogHandle,
@@ -393,9 +395,9 @@ pub async fn get_settings() -> Result<SettingsPayload, String> {
 #[tauri::command]
 pub async fn update_settings(
     state: State<'_, AppState>,
+    app: AppHandle,
     settings: SettingsPayload,
 ) -> Result<(), String> {
-    let _ = &state;
     let mut cfg = load_cfg()?;
     cfg.mode = match settings.mode.as_str() {
         "global" => ProxyMode::Global,
@@ -418,7 +420,29 @@ pub async fn update_settings(
     };
     ConfigStore::new(config_path())
         .save(&cfg)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // 设置变更后，若 PAC 模式且代理运行中，重启 PAC 服务以加载最新规则
+    if cfg.mode == ProxyMode::Pac {
+        let manager = state.manager.lock().await;
+        if manager.is_running() {
+            let mut pac_guard = state.pac.lock().await;
+            if let Some((_, tx)) = pac_guard.take() {
+                let _ = tx.send(true);
+            }
+            let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
+                .parse::<SocketAddr>()
+                .map_err(|e| e.to_string())?;
+            let gfw = gfwlist_path(&app);
+            let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
+                &cfg,
+                &load_gfw_domains(&gfw),
+            )));
+            let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
+            *pac_guard = Some((server, tx));
+        }
+    }
+    tray::refresh_tray_servers(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -449,12 +473,17 @@ pub async fn set_mode(
             let _ = tx.send(true);
         }
         *state.warning.lock().await = None;
+        tray::refresh_tray_servers(&app);
         return Ok(());
     }
     if manager.is_running() {
         let mut pac_guard = state.pac.lock().await;
         let gfw = gfwlist_path(&app);
-        if new_mode == ProxyMode::Pac && pac_guard.is_none() {
+        if new_mode == ProxyMode::Pac {
+            // 确保 PAC 服务在跑且内容最新（gfwlist/规则变化后能刷新）
+            if let Some((_, tx)) = pac_guard.take() {
+                let _ = tx.send(true);
+            }
             let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
                 .parse::<SocketAddr>()
                 .map_err(|e| e.to_string())?;
@@ -471,7 +500,15 @@ pub async fn set_mode(
         }
         drop(pac_guard);
         let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
-        if let Ok(proxy) = default_proxy() {
+        if new_mode == ProxyMode::Manual {
+            // 仅本地端口：还原系统代理，避免残留全局/PAC 设置
+            if let Ok(proxy) = default_proxy() {
+                if let Err(e) = proxy.clear() {
+                    tracing::warn!("system proxy clear failed: {e}");
+                }
+            }
+            *state.warning.lock().await = None;
+        } else if let Ok(proxy) = default_proxy() {
             match proxy.apply(&new_mode, &endpoints) {
                 Ok(()) => {
                     *state.warning.lock().await = None;
@@ -484,5 +521,6 @@ pub async fn set_mode(
             }
         }
     }
+    tray::refresh_tray_servers(&app);
     Ok(())
 }

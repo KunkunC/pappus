@@ -133,6 +133,7 @@ export const useAppStore = defineStore("app", {
     async setMode(mode: string) {
       await api.setMode(mode);
       this.mode = mode;
+      await this.load();
     },
   },
 });
