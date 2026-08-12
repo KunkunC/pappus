@@ -428,6 +428,7 @@ pub async fn update_settings(
             let mut pac_guard = state.pac.lock().await;
             if let Some((_, tx)) = pac_guard.take() {
                 let _ = tx.send(true);
+                tokio::time::sleep(Duration::from_millis(150)).await;
             }
             let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
                 .parse::<SocketAddr>()
@@ -483,6 +484,8 @@ pub async fn set_mode(
             // 确保 PAC 服务在跑且内容最新（gfwlist/规则变化后能刷新）
             if let Some((_, tx)) = pac_guard.take() {
                 let _ = tx.send(true);
+                // 等旧监听端口释放，避免新服务绑定冲突
+                tokio::time::sleep(Duration::from_millis(150)).await;
             }
             let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
                 .parse::<SocketAddr>()

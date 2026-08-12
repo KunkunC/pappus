@@ -9,6 +9,7 @@ const store = useAppStore();
 const { t } = useI18n();
 const saving = ref(false);
 const saved = ref(false);
+const saveError = ref("");
 
 const form = reactive({
   mode: "manual" as "global" | "pac" | "manual",
@@ -50,10 +51,13 @@ async function submit() {
   };
   emit("save", settings);
   saving.value = true;
+  saveError.value = "";
   try {
     await store.saveSettings(settings);
     saved.value = true;
     setTimeout(() => (saved.value = false), 2000);
+  } catch (e) {
+    saveError.value = String(e);
   } finally {
     saving.value = false;
   }
@@ -154,6 +158,7 @@ async function submit() {
         </button>
         <span v-if="saved" class="saved">✓</span>
       </div>
+      <p v-if="saveError" class="save-error">{{ saveError }}</p>
     </form>
   </div>
 </template>
@@ -219,6 +224,7 @@ async function submit() {
 }
 .actions button:hover { filter: brightness(1.08); }
 .saved { color: #30d158; }
+.save-error { margin: 0; color: #ff453a; font-size: 12px; }
 .about { margin: 0; font-size: 14px; }
 .muted { color: var(--text-secondary); }
 </style>
