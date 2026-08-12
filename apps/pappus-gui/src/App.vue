@@ -14,9 +14,13 @@ let unwatchTheme: (() => void) | undefined;
 onMounted(() => {
   store.load();
   store.loadSettings();
-  listen("tray-toggle-proxy", () => store.toggleProxy(!store.proxy_enabled)).then((u) =>
-    unlisteners.push(u)
-  );
+  listen("tray-toggle-proxy", async () => {
+    const enable = !store.proxy_enabled;
+    if (enable && store.mode === "local") {
+      await store.setMode("manual");
+    }
+    await store.toggleProxy(enable);
+  }).then((u) => unlisteners.push(u));
   listen("tray-set-mode", (e) => store.setMode(String(e.payload))).then((u) =>
     unlisteners.push(u)
   );

@@ -2,7 +2,7 @@ use pappus_core::config::config_path;
 use pappus_core::config::model::ProxyMode;
 use pappus_core::config::store::ConfigStore;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -10,7 +10,7 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "toggle-proxy" => {
                 let _ = app.emit("tray-toggle-proxy", ());
@@ -32,21 +32,6 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             }
             "quit" => app.exit(0),
             _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                let app = tray.app_handle();
-                refresh_tray_servers(app);
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-            }
         });
 
     if let Some(icon) = app.default_window_icon() {
@@ -74,15 +59,16 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "toggle-proxy",
         "Proxy",
         true,
-        cfg.mode != ProxyMode::Manual,
+        cfg.mode != ProxyMode::Local,
         None::<&str>,
     )?;
 
     let mode = Submenu::with_id(app, "mode", "Mode", true)?;
     for (id, label, target) in [
+        ("mode-local", "Local (Direct)", ProxyMode::Local),
+        ("mode-manual", "Manual (Ports)", ProxyMode::Manual),
         ("mode-global", "Global", ProxyMode::Global),
         ("mode-pac", "PAC", ProxyMode::Pac),
-        ("mode-manual", "Manual", ProxyMode::Manual),
     ] {
         let item = CheckMenuItem::with_id(app, id, label, true, cfg.mode == target, None::<&str>)?;
         mode.append(&item)?;
