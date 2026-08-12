@@ -1,0 +1,12 @@
+target/
+apps/pappus-gui/src-tauri/gen/
+resources/sing-box/sing-box
+apps/pappus-gui/src-tauri/resources/
+
+node_modules/
+dist/
+**/*.rs.bk
+.DS_Store
+outputs/*.dmg
+apps/pappus-gui/src-tauri/icons/android/
+apps/pappus-gui/src-tauri/icons/ios/

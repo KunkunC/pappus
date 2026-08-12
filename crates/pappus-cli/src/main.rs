@@ -524,7 +524,7 @@ fn dry_run_commands(mode: &ProxyMode, endpoints: &Endpoints) -> Result<Vec<Strin
         }
         SystemProxyKind::GSettings => Ok(gsettings_proxy_pairs(endpoints, *mode)
             .into_iter()
-            .map(|(k, v)| format!("{k}={v}"))
+            .map(|(_, k, v)| format!("{k}={v}"))
             .collect()),
         SystemProxyKind::Kde => Ok(kde_proxy_pairs(endpoints, *mode)
             .into_iter()

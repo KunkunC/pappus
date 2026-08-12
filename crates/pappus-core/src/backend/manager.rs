@@ -245,6 +245,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use tokio::sync::watch;
 
+    /// 进程类测试共用串行锁，避免并行执行时子进程/信号互相干扰
+    static PROCESS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn strips_ansi_codes() {
         let raw = "\u{1b}[31mERROR\u{1b}[0m line";
@@ -281,6 +284,7 @@ mod tests {
 
     #[tokio::test]
     async fn start_and_stop() {
+        let _guard = PROCESS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let mut m = CoreManager::new();
         m.acquire_lock(&dir.path().join("pappus.lock")).unwrap();
@@ -293,28 +297,37 @@ mod tests {
 
     #[tokio::test]
     async fn nonzero_exit_reported() {
+        let _guard = PROCESS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let mut m = CoreManager::new();
         m.acquire_lock(&dir.path().join("pappus.lock")).unwrap();
         let (_tx, rx) = watch::channel(false);
         let (bin, _keep) = stub(1);
         let err = m.run_supervised(&bin, &json!({"x": 1}), rx).await;
-        assert!(matches!(err, Err(ProcessError::ChildExited(1))));
+        assert!(
+            matches!(err, Err(ProcessError::ChildExited(1))),
+            "got {err:?}"
+        );
     }
 
     #[tokio::test]
     async fn too_many_restarts() {
+        let _guard = PROCESS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let mut m = CoreManager::new();
         m.acquire_lock(&dir.path().join("pappus.lock")).unwrap();
         let (_tx, rx) = watch::channel(false);
         let (bin, _keep) = stub(0);
         let err = m.run_supervised(&bin, &json!({"x": 1}), rx).await;
-        assert!(matches!(err, Err(ProcessError::TooManyRestarts)));
+        assert!(
+            matches!(err, Err(ProcessError::TooManyRestarts)),
+            "got {err:?}"
+        );
     }
 
     #[test]
     fn cleanup_stale_kernels_kills_marked_processes() {
+        let _guard = PROCESS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // 启动一个带标记的假进程，验证启动自愈逻辑能回收残留内核
         let Ok(mut child) = StdCommand::new("bash")
             .args(["-c", "exec -a pappus-singbox.json sleep 60"])

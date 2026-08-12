@@ -34,6 +34,18 @@ pub trait SystemProxy: Send + Sync {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
+fn detect_desktop(desktop: &str) -> SystemProxyKind {
+    let desktop = desktop.to_ascii_lowercase();
+    if desktop.contains("gnome") {
+        SystemProxyKind::GSettings
+    } else if desktop.contains("kde") || desktop.contains("plasma") {
+        SystemProxyKind::Kde
+    } else {
+        SystemProxyKind::Unsupported
+    }
+}
+
 pub fn detect() -> SystemProxyKind {
     #[cfg(target_os = "macos")]
     {
@@ -41,14 +53,7 @@ pub fn detect() -> SystemProxyKind {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        match std::env::var("XDG_CURRENT_DESKTOP")
-            .unwrap_or_default()
-            .as_str()
-        {
-            "GNOME" => SystemProxyKind::GSettings,
-            s if s.to_ascii_lowercase().contains("kde") => SystemProxyKind::Kde,
-            _ => SystemProxyKind::Unsupported,
-        }
+        detect_desktop(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
     }
 }
 
@@ -351,61 +356,130 @@ fn run_direct(script: &str) -> Result<(), SystemProxyError> {
     }
 }
 
-pub fn gsettings_proxy_pairs(endpoints: &Endpoints, mode: ProxyMode) -> Vec<(String, String)> {
+pub fn gsettings_proxy_pairs(
+    endpoints: &Endpoints,
+    mode: ProxyMode,
+) -> Vec<(String, String, String)> {
+    let base = "org.gnome.system.proxy";
     match mode {
         ProxyMode::Global => vec![
-            ("mode".into(), "manual".into()),
             (
-                "http".into(),
-                format!("http://127.0.0.1:{}", endpoints.mixed.port()),
+                format!("{base}.http"),
+                "host".into(),
+                endpoints.mixed.ip().to_string(),
             ),
             (
-                "https".into(),
-                format!("http://127.0.0.1:{}", endpoints.mixed.port()),
+                format!("{base}.http"),
+                "port".into(),
+                endpoints.mixed.port().to_string(),
             ),
             (
-                "socks".into(),
-                format!("socks://127.0.0.1:{}", endpoints.mixed.port()),
+                format!("{base}.https"),
+                "host".into(),
+                endpoints.mixed.ip().to_string(),
             ),
+            (
+                format!("{base}.https"),
+                "port".into(),
+                endpoints.mixed.port().to_string(),
+            ),
+            (
+                format!("{base}.socks"),
+                "host".into(),
+                endpoints.mixed.ip().to_string(),
+            ),
+            (
+                format!("{base}.socks"),
+                "port".into(),
+                endpoints.mixed.port().to_string(),
+            ),
+            (base.into(), "mode".into(), "manual".into()),
         ],
         ProxyMode::Pac => vec![
-            ("mode".into(), "auto".into()),
             (
+                base.into(),
                 "autoconfig-url".into(),
                 format!("http://127.0.0.1:{}/proxy.pac", endpoints.pac.port()),
             ),
+            (base.into(), "mode".into(), "auto".into()),
         ],
-        ProxyMode::Manual | ProxyMode::Local => vec![("mode".into(), "none".into())],
+        ProxyMode::Manual | ProxyMode::Local => {
+            vec![(base.into(), "mode".into(), "none".into())]
+        }
     }
 }
 
 pub struct GSettingsProxy;
 
+fn gsettings_set(schema: &str, key: &str, value: &str) -> Result<(), SystemProxyError> {
+    let out = Command::new("gsettings")
+        .args(["set", schema, key, value])
+        .output()
+        .map_err(|e| SystemProxyError::CommandFailed(e.to_string()))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(SystemProxyError::CommandFailed(format!(
+            "gsettings set {schema} {key}: {detail}"
+        )))
+    }
+}
+
+fn gsettings_get(schema: &str, key: &str) -> Result<String, SystemProxyError> {
+    let out = Command::new("gsettings")
+        .args(["get", schema, key])
+        .output()
+        .map_err(|e| SystemProxyError::CommandFailed(e.to_string()))?;
+    if !out.status.success() {
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(SystemProxyError::CommandFailed(format!(
+            "gsettings get {schema} {key}: {detail}"
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .trim_matches('\'')
+        .to_string())
+}
+
 impl SystemProxy for GSettingsProxy {
     fn apply(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<(), SystemProxyError> {
         // 先复位，再设置目标模式
-        let _ = Command::new("gsettings")
-            .args(["set", "org.gnome.system.proxy", "mode", "none"])
-            .status();
-        for (key, value) in gsettings_proxy_pairs(endpoints, *mode) {
-            let schema = match key.as_str() {
-                "http" => "org.gnome.system.proxy.http",
-                "https" => "org.gnome.system.proxy.https",
-                "socks" => "org.gnome.system.proxy.socks",
-                _ => "org.gnome.system.proxy",
-            };
-            let _ = Command::new("gsettings")
-                .args(["set", schema, &key, &value])
-                .status();
+        gsettings_set("org.gnome.system.proxy", "mode", "none")?;
+        for (schema, key, value) in gsettings_proxy_pairs(endpoints, *mode) {
+            gsettings_set(&schema, &key, &value)?;
         }
         Ok(())
     }
 
     fn clear(&self) -> Result<(), SystemProxyError> {
-        let _ = Command::new("gsettings")
-            .args(["set", "org.gnome.system.proxy", "mode", "none"])
-            .status();
-        Ok(())
+        gsettings_set("org.gnome.system.proxy", "mode", "none")
+    }
+
+    fn matches(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<bool, SystemProxyError> {
+        let base = "org.gnome.system.proxy";
+        let current_mode = gsettings_get(base, "mode")?;
+        match mode {
+            ProxyMode::Global => {
+                if current_mode != "manual" {
+                    return Ok(false);
+                }
+                for protocol in ["http", "https", "socks"] {
+                    let schema = format!("{base}.{protocol}");
+                    if gsettings_get(&schema, "host")? != endpoints.mixed.ip().to_string()
+                        || gsettings_get(&schema, "port")? != endpoints.mixed.port().to_string()
+                    {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            ProxyMode::Pac => Ok(current_mode == "auto"
+                && gsettings_get(base, "autoconfig-url")?
+                    == format!("http://127.0.0.1:{}/proxy.pac", endpoints.pac.port())),
+            ProxyMode::Manual | ProxyMode::Local => Ok(current_mode == "none"),
+        }
     }
 }
 
@@ -523,8 +597,19 @@ mod tests {
     #[test]
     fn gsettings_global_pairs() {
         let pairs = gsettings_proxy_pairs(&endpoints(), ProxyMode::Global);
-        assert!(pairs.contains(&("mode".to_string(), "manual".to_string())));
-        assert!(pairs.iter().any(|(k, v)| k == "http" && v.contains("1080")));
+        assert!(pairs.iter().any(|(schema, key, value)| {
+            schema == "org.gnome.system.proxy" && key == "mode" && value == "manual"
+        }));
+        assert!(pairs.iter().any(|(schema, key, value)| {
+            schema == "org.gnome.system.proxy.http" && key == "port" && value == "1080"
+        }));
+    }
+
+    #[test]
+    fn detects_ubuntu_gnome_desktop() {
+        assert_eq!(detect_desktop("ubuntu:GNOME"), SystemProxyKind::GSettings);
+        assert_eq!(detect_desktop("GNOME"), SystemProxyKind::GSettings);
+        assert_eq!(detect_desktop("KDE:Plasma"), SystemProxyKind::Kde);
     }
 
     #[test]
