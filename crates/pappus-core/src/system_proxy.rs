@@ -28,6 +28,10 @@ pub struct Endpoints {
 pub trait SystemProxy: Send + Sync {
     fn apply(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<(), SystemProxyError>;
     fn clear(&self) -> Result<(), SystemProxyError>;
+    /// 检查系统代理当前是否与目标模式一致（默认认为一致，macOS 实现真实检查）
+    fn matches(&self, _mode: &ProxyMode, _endpoints: &Endpoints) -> Result<bool, SystemProxyError> {
+        Ok(true)
+    }
 }
 
 pub fn detect() -> SystemProxyKind {
@@ -66,6 +70,25 @@ impl SystemProxy for NoopProxy {
     fn clear(&self) -> Result<(), SystemProxyError> {
         Ok(())
     }
+}
+
+fn parse_networksetup_state(out: &str) -> (bool, String, u16) {
+    let mut enabled = false;
+    let mut server = String::new();
+    let mut port = 0u16;
+    for line in out.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("Enabled:") {
+            enabled = v.trim().eq_ignore_ascii_case("yes");
+        } else if let Some(v) = line.strip_prefix("Server:") {
+            server = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("Port:") {
+            port = v.trim().parse().unwrap_or(0);
+        } else if let Some(v) = line.strip_prefix("URL:") {
+            server = v.trim().to_string();
+        }
+    }
+    (enabled, server, port)
 }
 
 fn sh_quote(s: &str) -> String {
@@ -241,6 +264,42 @@ impl SystemProxy for MacSystemProxy {
     fn clear(&self) -> Result<(), SystemProxyError> {
         let service = macos_active_service().ok_or(SystemProxyError::UnsupportedDesktop)?;
         run_system_proxy(&macos_clear_commands(&service).join(" && "))
+    }
+
+    fn matches(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<bool, SystemProxyError> {
+        let service = macos_active_service().ok_or(SystemProxyError::UnsupportedDesktop)?;
+        let read = |arg: &str| -> Result<(bool, String, u16), SystemProxyError> {
+            let out = Command::new("networksetup")
+                .arg(arg)
+                .arg(&service)
+                .output()
+                .map_err(|e| SystemProxyError::CommandFailed(e.to_string()))?;
+            Ok(parse_networksetup_state(&String::from_utf8_lossy(
+                &out.stdout,
+            )))
+        };
+        match mode {
+            ProxyMode::Global => {
+                let (we, ws, wp) = read("-getwebproxy")?;
+                let (se, ss, sp) = read("-getsecurewebproxy")?;
+                let (xe, xs, xp) = read("-getsocksfirewallproxy")?;
+                let want = format!("{}", endpoints.mixed.port());
+                Ok(we
+                    && ws == "127.0.0.1"
+                    && wp.to_string() == want
+                    && se
+                    && ss == "127.0.0.1"
+                    && sp.to_string() == want
+                    && xe
+                    && xs == "127.0.0.1"
+                    && xp.to_string() == want)
+            }
+            ProxyMode::Pac => {
+                let (e, url, _) = read("-getautoproxyurl")?;
+                Ok(e && url == format!("http://127.0.0.1:{}/proxy.pac", endpoints.pac.port()))
+            }
+            ProxyMode::Manual | ProxyMode::Local => Ok(true),
+        }
     }
 }
 
@@ -499,5 +558,23 @@ mod tests {
     fn macos_manual_apply_only_clears() {
         let cmds = macos_apply_commands("Wi-Fi", &endpoints(), ProxyMode::Manual);
         assert_eq!(cmds, macos_clear_commands("Wi-Fi"));
+    }
+
+    #[test]
+    fn parses_networksetup_state() {
+        let out = "Enabled: Yes\nServer: 127.0.0.1\nPort: 1087\nAuthenticated Proxy Enabled: 0\n";
+        assert_eq!(
+            parse_networksetup_state(out),
+            (true, "127.0.0.1".into(), 1087)
+        );
+        let pac = "URL: http://127.0.0.1:8090/proxy.pac\nEnabled: Yes\n";
+        assert_eq!(
+            parse_networksetup_state(pac),
+            (true, "http://127.0.0.1:8090/proxy.pac".into(), 0)
+        );
+        assert_eq!(
+            parse_networksetup_state("Enabled: No\n"),
+            (false, String::new(), 0)
+        );
     }
 }

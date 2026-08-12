@@ -57,6 +57,18 @@ fn main() {
         .setup(|app| {
             tray::build_tray(app.handle())?;
             tray::refresh_tray_servers(app.handle());
+            // 系统代理自动对账：每 20 秒检查一次
+            let handle = app.handle().clone();
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(20));
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    tick.tick().await;
+                    let app2 = handle.clone();
+                    let state = app2.state::<AppState>();
+                    commands::reconcile_system_proxy(&state).await;
+                }
+            });
             Ok(())
         })
         .on_window_event(|window, event| {

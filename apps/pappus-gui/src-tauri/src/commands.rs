@@ -29,6 +29,41 @@ use uuid::Uuid;
 
 use crate::tray;
 
+/// 系统代理自动对账：代理开启且处于 PAC/全局模式时，定期检查系统代理是否仍匹配，
+/// 被系统/其他软件清掉后自动重新应用，避免"用着用着失效"。
+pub async fn reconcile_system_proxy(state: &AppState) {
+    let cfg = match load_cfg() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    if cfg.mode == ProxyMode::Local || cfg.mode == ProxyMode::Manual {
+        return;
+    }
+    let manager = state.manager.lock().await;
+    if !manager.is_running() {
+        return;
+    }
+    drop(manager);
+    let Ok(proxy) = default_proxy() else {
+        return;
+    };
+    let Ok(endpoints) = endpoints_from_cfg(&cfg) else {
+        return;
+    };
+    match proxy.matches(&cfg.mode, &endpoints) {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::warn!("system proxy drifted, re-applying");
+            if let Err(e) = proxy.apply(&cfg.mode, &endpoints) {
+                tracing::warn!("system proxy re-apply failed: {e}");
+            }
+        }
+        Err(e) => {
+            tracing::warn!("system proxy check failed: {e}");
+        }
+    }
+}
+
 pub struct AppState {
     pub manager: Mutex<CoreManager>,
     pub logs: LogHandle,
