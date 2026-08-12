@@ -44,7 +44,7 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
         }),
     };
     Ok(json!({
-        "log": { "level": "warn" },
+        "log": { "level": cfg.logs.level },
         "inbounds": [{
             "type": "mixed",
             "tag": "mixed-in",

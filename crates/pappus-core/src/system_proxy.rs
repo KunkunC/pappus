@@ -137,6 +137,55 @@ pub fn macos_clear_commands(service: &str) -> Vec<String> {
 }
 
 pub fn macos_active_service() -> Option<String> {
+    let iface = default_route_interface()?;
+    let out = Command::new("networksetup")
+        .arg("-listnetworkserviceorder")
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if let Some(name) = parse_service_order(&text, &iface) {
+        return Some(name);
+    }
+    // 兜底：按常用名选择
+    fallback_service()
+}
+
+fn parse_service_order(text: &str, iface: &str) -> Option<String> {
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('(') {
+            if let Some(idx) = line.find(") ") {
+                current = Some(line[idx + 2..].trim().to_string());
+            }
+        }
+        if let Some(rest) = line.strip_prefix("(Hardware Port: ") {
+            if let Some(inner) = rest.strip_suffix(')') {
+                if let Some(eq) = inner.find("Device: ") {
+                    let dev = inner[eq + "Device: ".len()..].trim();
+                    if dev == iface {
+                        return current.clone();
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn default_route_interface() -> Option<String> {
+    let out = Command::new("route")
+        .args(["-n", "get", "default"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.lines().find_map(|l| {
+        let l = l.trim();
+        l.strip_prefix("interface: ").map(|s| s.to_string())
+    })
+}
+
+fn fallback_service() -> Option<String> {
     let out = Command::new("networksetup")
         .arg("-listallnetworkservices")
         .output()
@@ -400,5 +449,16 @@ mod tests {
         let p = NoopProxy;
         assert!(p.apply(&ProxyMode::Global, &endpoints()).is_ok());
         assert!(p.clear().is_ok());
+    }
+
+    #[test]
+    fn parse_service_order_matches_default_route() {
+        let text = "(1) Wi-Fi\n(Hardware Port: Wi-Fi, Device: en0)\n\n(2) USB 10/100/1G/2.5G LAN\n(Hardware Port: USB 10/100/1G/2.5G LAN, Device: en7)\n";
+        assert_eq!(
+            parse_service_order(text, "en7").as_deref(),
+            Some("USB 10/100/1G/2.5G LAN")
+        );
+        assert_eq!(parse_service_order(text, "en0").as_deref(), Some("Wi-Fi"));
+        assert_eq!(parse_service_order(text, "en99"), None);
     }
 }
