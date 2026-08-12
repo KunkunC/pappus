@@ -59,7 +59,7 @@ fn main() {
             tray::refresh_tray_servers(app.handle());
             // 系统代理自动对账：每 20 秒检查一次
             let handle = app.handle().clone();
-            tokio::spawn(async move {
+            tauri::async_runtime::spawn(async move {
                 let mut tick = tokio::time::interval(std::time::Duration::from_secs(20));
                 tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {

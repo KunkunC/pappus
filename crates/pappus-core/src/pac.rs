@@ -402,5 +402,15 @@ mod tests {
         let pac = build_pac("127.0.0.1", 1080, &gfw, &[]);
         assert!(pac.contains("\"google.com\":1"));
         assert!(pac.len() < 300_000, "pac too large: {} bytes", pac.len());
+        eprintln!(
+            "PAC stats: proxy_suffixes={} direct_suffixes={} bytes={} lines={}",
+            gfw.proxy.len(),
+            gfw.direct.len(),
+            pac.len(),
+            pac.lines().count()
+        );
+        let out = std::path::Path::new("/tmp/pappus-pac-current.js");
+        std::fs::write(out, &pac).unwrap();
+        eprintln!("PAC written to {}", out.display());
     }
 }
