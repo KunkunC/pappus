@@ -59,8 +59,10 @@ pub fn parse_user_rule(line: &str) -> Result<Rule, PacError> {
 
 pub fn load_gfwlist(path: &Path) -> Result<HashSet<String>, PacError> {
     let raw = std::fs::read_to_string(path)?;
+    // GFWList 官方格式为每 76 字符换行的标准 base64，解码前去掉全部空白
+    let compact: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
     let bytes = base64::engine::general_purpose::STANDARD
-        .decode(raw.trim())
+        .decode(compact)
         .map_err(|_| PacError::InvalidGfw("base64 decode failed".into()))?;
     let text = String::from_utf8_lossy(&bytes);
     Ok(text
@@ -298,5 +300,23 @@ mod tests {
         .unwrap();
         assert!(body.contains("FindProxyForURL"));
         let _ = shutdown.send(true);
+    }
+
+    #[test]
+    fn load_gfwlist_accepts_multiline_base64() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gfwlist.txt");
+        let encoded = base64::engine::general_purpose::STANDARD.encode("google.com\ngithub.com\n");
+        // 官方格式：每 76 字符换行
+        let wrapped = encoded
+            .as_bytes()
+            .chunks(76)
+            .map(|c| String::from_utf8_lossy(c).into_owned())
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&path, wrapped).unwrap();
+        let set = load_gfwlist(&path).unwrap();
+        assert!(set.contains("google.com"));
+        assert!(set.contains("github.com"));
     }
 }

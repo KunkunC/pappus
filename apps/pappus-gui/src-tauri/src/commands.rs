@@ -464,29 +464,18 @@ pub async fn set_mode(
         .save(&cfg)
         .map_err(|e| e.to_string())?;
     let mut manager = state.manager.lock().await;
-    if new_mode == ProxyMode::Local {
-        tracing::info!("switch to local(direct): stopping kernel and clearing system proxy");
-        manager.stop().await.map_err(|e| e.to_string())?;
-        if let Ok(proxy) = default_proxy() {
-            let _ = proxy.clear();
-        }
-        if let Some((_, tx)) = state.pac.lock().await.take() {
+    let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
+
+    // 1) 管理 PAC 服务（仅内核运行时提供）
+    let mut pac_guard = state.pac.lock().await;
+    if new_mode == ProxyMode::Pac {
+        if let Some((_, tx)) = pac_guard.take() {
             let _ = tx.send(true);
+            // 等旧监听端口释放，避免新服务绑定冲突
+            tokio::time::sleep(Duration::from_millis(150)).await;
         }
-        *state.warning.lock().await = None;
-        tray::refresh_tray_servers(&app);
-        return Ok(());
-    }
-    if manager.is_running() {
-        let mut pac_guard = state.pac.lock().await;
-        let gfw = gfwlist_path(&app);
-        if new_mode == ProxyMode::Pac {
-            // 确保 PAC 服务在跑且内容最新（gfwlist/规则变化后能刷新）
-            if let Some((_, tx)) = pac_guard.take() {
-                let _ = tx.send(true);
-                // 等旧监听端口释放，避免新服务绑定冲突
-                tokio::time::sleep(Duration::from_millis(150)).await;
-            }
+        if manager.is_running() {
+            let gfw = gfwlist_path(&app);
             let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
                 .parse::<SocketAddr>()
                 .map_err(|e| e.to_string())?;
@@ -496,31 +485,38 @@ pub async fn set_mode(
             )));
             let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
             *pac_guard = Some((server, tx));
-        } else if new_mode != ProxyMode::Pac && pac_guard.is_some() {
-            if let Some((_, tx)) = pac_guard.take() {
-                let _ = tx.send(true);
+        }
+    } else if pac_guard.is_some() {
+        if let Some((_, tx)) = pac_guard.take() {
+            let _ = tx.send(true);
+        }
+    }
+    drop(pac_guard);
+
+    // 2) 系统代理始终按目标模式对齐（与内核是否运行无关），apply 内部先清理再设置
+    if new_mode == ProxyMode::Local {
+        tracing::info!("switch to local(direct): stopping kernel and clearing system proxy");
+        manager.stop().await.map_err(|e| e.to_string())?;
+        if let Ok(proxy) = default_proxy() {
+            let _ = proxy.clear();
+        }
+        *state.warning.lock().await = None;
+    } else if new_mode == ProxyMode::Manual {
+        if let Ok(proxy) = default_proxy() {
+            if let Err(e) = proxy.clear() {
+                tracing::warn!("system proxy clear failed: {e}");
             }
         }
-        drop(pac_guard);
-        let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
-        if new_mode == ProxyMode::Manual {
-            // 仅本地端口：还原系统代理，避免残留全局/PAC 设置
-            if let Ok(proxy) = default_proxy() {
-                if let Err(e) = proxy.clear() {
-                    tracing::warn!("system proxy clear failed: {e}");
-                }
+        *state.warning.lock().await = None;
+    } else if let Ok(proxy) = default_proxy() {
+        match proxy.apply(&new_mode, &endpoints) {
+            Ok(()) => {
+                *state.warning.lock().await = None;
             }
-            *state.warning.lock().await = None;
-        } else if let Ok(proxy) = default_proxy() {
-            match proxy.apply(&new_mode, &endpoints) {
-                Ok(()) => {
-                    *state.warning.lock().await = None;
-                }
-                Err(e) => {
-                    tracing::warn!("system proxy apply failed (degraded to manual): {e}");
-                    *state.warning.lock().await =
-                        Some(format!("系统代理设置失败，已降级为本地模式：{e}"));
-                }
+            Err(e) => {
+                tracing::warn!("system proxy apply failed (degraded to manual): {e}");
+                *state.warning.lock().await =
+                    Some(format!("系统代理设置失败，已降级为本地模式：{e}"));
             }
         }
     }

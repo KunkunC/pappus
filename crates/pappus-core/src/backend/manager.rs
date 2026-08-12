@@ -68,13 +68,19 @@ impl CoreManager {
     /// 清理上次异常退出残留的 sing-box 进程（以我们的临时配置路径为标识）。
     /// 返回清理的进程数。崩溃/强退后端口仍被占用时，启动阶段调用可自愈。
     pub fn cleanup_stale_kernels() -> usize {
-        let marker = Self::temp_config_path().to_string_lossy().into_owned();
-        let Ok(out) = StdCommand::new("pgrep").args(["-f", &marker]).output() else {
-            return 0;
-        };
-        let text = String::from_utf8_lossy(&out.stdout);
+        let full = Self::temp_config_path().to_string_lossy().into_owned();
+        let patterns = [full, "pappus-singbox.json".to_string()];
+        let mut pids = Vec::new();
+        for pat in &patterns {
+            if let Ok(out) = StdCommand::new("pgrep").args(["-f", pat]).output() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                pids.extend(text.split_whitespace().map(|s| s.to_string()));
+            }
+        }
+        pids.sort();
+        pids.dedup();
         let mut killed = 0;
-        for pid in text.split_whitespace() {
+        for pid in &pids {
             if let Ok(status) = StdCommand::new("kill").args(["-9", pid]).status() {
                 if status.success() {
                     killed += 1;

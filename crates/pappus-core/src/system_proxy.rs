@@ -234,10 +234,7 @@ pub struct MacSystemProxy;
 impl SystemProxy for MacSystemProxy {
     fn apply(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<(), SystemProxyError> {
         let service = macos_active_service().ok_or(SystemProxyError::UnsupportedDesktop)?;
-        let cmds = macos_set_proxy_commands(&service, endpoints, *mode);
-        if cmds.is_empty() {
-            return Ok(());
-        }
+        let cmds = macos_apply_commands(&service, endpoints, *mode);
         run_system_proxy(&cmds.join(" && "))
     }
 
@@ -245,6 +242,17 @@ impl SystemProxy for MacSystemProxy {
         let service = macos_active_service().ok_or(SystemProxyError::UnsupportedDesktop)?;
         run_system_proxy(&macos_clear_commands(&service).join(" && "))
     }
+}
+
+/// 先清理全部代理项，再设置目标模式的代理，避免"手动代理+PAC"残留共存。
+pub fn macos_apply_commands(service: &str, endpoints: &Endpoints, mode: ProxyMode) -> Vec<String> {
+    let set = macos_set_proxy_commands(service, endpoints, mode);
+    if set.is_empty() {
+        return macos_clear_commands(service);
+    }
+    let mut all = macos_clear_commands(service);
+    all.extend(set);
+    all
 }
 
 #[cfg(target_os = "macos")]
@@ -316,6 +324,10 @@ pub struct GSettingsProxy;
 
 impl SystemProxy for GSettingsProxy {
     fn apply(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<(), SystemProxyError> {
+        // 先复位，再设置目标模式
+        let _ = Command::new("gsettings")
+            .args(["set", "org.gnome.system.proxy", "mode", "none"])
+            .status();
         for (key, value) in gsettings_proxy_pairs(endpoints, *mode) {
             let schema = match key.as_str() {
                 "http" => "org.gnome.system.proxy.http",
@@ -362,6 +374,18 @@ pub struct KdeProxy;
 
 impl SystemProxy for KdeProxy {
     fn apply(&self, mode: &ProxyMode, endpoints: &Endpoints) -> Result<(), SystemProxyError> {
+        // 先复位，再设置目标模式
+        let _ = Command::new("kwriteconfig6")
+            .args([
+                "--file",
+                "kioslaverc",
+                "--group",
+                "Proxy Settings",
+                "--key",
+                "ProxyType",
+                "0",
+            ])
+            .status();
         for (key, value) in kde_proxy_pairs(endpoints, *mode) {
             let _ = Command::new("kwriteconfig6")
                 .args([
@@ -460,5 +484,20 @@ mod tests {
         );
         assert_eq!(parse_service_order(text, "en0").as_deref(), Some("Wi-Fi"));
         assert_eq!(parse_service_order(text, "en99"), None);
+    }
+
+    #[test]
+    fn macos_apply_clears_before_setting() {
+        let cmds = macos_apply_commands("Wi-Fi", &endpoints(), ProxyMode::Global);
+        let joined = cmds.join(" && ");
+        let clear_idx = joined.find("-setwebproxystate 'Wi-Fi' off").unwrap();
+        let set_idx = joined.find("-setwebproxy 'Wi-Fi' 127.0.0.1 1080").unwrap();
+        assert!(clear_idx < set_idx);
+    }
+
+    #[test]
+    fn macos_manual_apply_only_clears() {
+        let cmds = macos_apply_commands("Wi-Fi", &endpoints(), ProxyMode::Manual);
+        assert_eq!(cmds, macos_clear_commands("Wi-Fi"));
     }
 }
