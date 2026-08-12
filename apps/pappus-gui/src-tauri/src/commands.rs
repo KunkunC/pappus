@@ -90,10 +90,9 @@ fn bundled_bin(app: &AppHandle) -> Option<PathBuf> {
         .filter(|p| p.exists())
 }
 
-fn load_gfw_domains(path: &Option<PathBuf>) -> Vec<String> {
+fn load_gfw_rules(path: &Option<PathBuf>) -> pappus_core::pac::GfwRules {
     path.as_ref()
         .and_then(|p| pappus_core::pac::load_gfwlist(p).ok())
-        .map(|set| set.into_iter().collect())
         .unwrap_or_default()
 }
 
@@ -282,7 +281,7 @@ pub async fn set_proxy_enabled(
             let gfw = gfwlist_path(&app);
             let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
                 &cfg,
-                &load_gfw_domains(&gfw),
+                &load_gfw_rules(&gfw),
             )));
             let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
             *pac_guard = Some((server, tx));
@@ -436,7 +435,7 @@ pub async fn update_settings(
             let gfw = gfwlist_path(&app);
             let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
                 &cfg,
-                &load_gfw_domains(&gfw),
+                &load_gfw_rules(&gfw),
             )));
             let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
             *pac_guard = Some((server, tx));
@@ -481,7 +480,7 @@ pub async fn set_mode(
                 .map_err(|e| e.to_string())?;
             let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
                 &cfg,
-                &load_gfw_domains(&gfw),
+                &load_gfw_rules(&gfw),
             )));
             let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
             *pac_guard = Some((server, tx));

@@ -8,7 +8,14 @@ VERSION="$(cat "${VERSION_FILE}")"
 
 if [[ -x "${TARGET}" ]]; then
   CURRENT="$("${TARGET}" version 2>/dev/null | head -1 | sed 's/.*version //')"
-  if [[ "${CURRENT}" == "${VERSION}" ]]; then
+  PLAT="$("${TARGET}" version 2>/dev/null | sed -n 's/.*Environment:.* \([a-z0-9]*\/[a-z0-9]*\).*/\1/p' | head -1)"
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)   EXPECTED="darwin/arm64" ;;
+    Darwin-x86_64)  EXPECTED="darwin/amd64" ;;
+    Linux-x86_64)   EXPECTED="linux/amd64" ;;
+    *)              EXPECTED="" ;;
+  esac
+  if [[ "${CURRENT}" == "${VERSION}" && "${PLAT}" == "${EXPECTED}" ]]; then
     echo "sing-box ${VERSION} already present, skip download"
     exit 0
   fi

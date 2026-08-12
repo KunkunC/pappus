@@ -29,15 +29,14 @@ pub fn endpoints_from_cfg(cfg: &AppConfig) -> Result<Endpoints, RuntimeError> {
     Ok(Endpoints { mixed: listen, pac })
 }
 
-pub fn build_pac_with_gfwlist(cfg: &AppConfig, gfwlist: &[String]) -> String {
-    let set: std::collections::HashSet<String> = gfwlist.iter().cloned().collect();
+pub fn build_pac_with_gfwlist(cfg: &AppConfig, gfwlist: &crate::pac::GfwRules) -> String {
     let rules: Vec<crate::pac::Rule> = cfg
         .pac
         .custom_rules
         .iter()
         .filter_map(|r| crate::pac::parse_user_rule(r).ok())
         .collect();
-    crate::pac::build_pac("127.0.0.1", cfg.proxy.mixed_port, &set, &rules)
+    crate::pac::build_pac("127.0.0.1", cfg.proxy.mixed_port, gfwlist, &rules)
 }
 
 pub struct ProxyRuntime {
@@ -65,11 +64,11 @@ impl ProxyRuntime {
     }
 
     fn current_pac(&self) -> Arc<RwLock<String>> {
-        let mut gfwlist = std::collections::HashSet::new();
+        let mut gfwlist = crate::pac::GfwRules::default();
         if self.cfg.pac.use_gfwlist {
             if let Some(path) = &self.gfwlist_path {
-                if let Ok(set) = crate::pac::load_gfwlist(path) {
-                    gfwlist = set;
+                if let Ok(rules) = crate::pac::load_gfwlist(path) {
+                    gfwlist = rules;
                 }
             }
         }
@@ -207,9 +206,12 @@ mod tests {
     fn pac_with_gfwlist_injected() {
         let mut cfg = AppConfig::default();
         cfg.pac.custom_rules = vec!["DOMAIN-SUFFIX,github.com,PROXY".into()];
-        let gfw = vec!["google.com".to_string()];
+        let gfw = crate::pac::GfwRules {
+            proxy: ["google.com".to_string()].into_iter().collect(),
+            direct: std::collections::HashSet::new(),
+        };
         let pac = build_pac_with_gfwlist(&cfg, &gfw);
         assert!(pac.contains("github.com"));
-        assert!(pac.contains("google.com"));
+        assert!(pac.contains("\"google.com\":1"));
     }
 }
