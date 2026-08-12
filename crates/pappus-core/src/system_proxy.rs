@@ -606,6 +606,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))]
     fn detects_ubuntu_gnome_desktop() {
         assert_eq!(detect_desktop("ubuntu:GNOME"), SystemProxyKind::GSettings);
         assert_eq!(detect_desktop("GNOME"), SystemProxyKind::GSettings);

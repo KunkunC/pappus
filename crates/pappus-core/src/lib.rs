@@ -8,6 +8,7 @@ pub mod server;
 pub mod share_link;
 pub mod subscription;
 pub mod system_proxy;
+pub mod traffic;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")

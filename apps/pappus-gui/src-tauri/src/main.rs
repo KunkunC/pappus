@@ -50,6 +50,7 @@ fn main() {
             commands::clear_logs,
             commands::parse_share_link,
             commands::set_locale,
+            commands::get_traffic,
             commands::get_settings,
             commands::update_settings,
             commands::set_mode,

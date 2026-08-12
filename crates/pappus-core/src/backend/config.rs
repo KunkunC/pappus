@@ -17,6 +17,7 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
         .find(|s| Some(&s.id) == cfg.selected_server.as_ref())
         .ok_or(BackendError::NoServerSelected)?;
     let tag = format!("server-{}", server.id);
+    let clash_port = crate::traffic::clash_api_port(cfg.proxy.mixed_port, cfg.proxy.pac_port);
     let outbound = match server.type_ {
         ServerType::Trojan => json!({
             "type": "trojan",
@@ -52,7 +53,14 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
             "listen_port": cfg.proxy.mixed_port
         }],
         "outbounds": [outbound],
-        "route": { "final": format!("server-{}", server.id) }
+        "route": { "final": format!("server-{}", server.id) },
+        "experimental": {
+            "clash_api": {
+                "external_controller": format!("127.0.0.1:{clash_port}"),
+                "external_ui": "",
+                "secret": ""
+            }
+        }
     }))
 }
 
@@ -120,6 +128,11 @@ mod tests {
         assert!(v["inbounds"][0].get("udp").is_none());
         // 不再配置远程 DNS，避免解析服务器域名时自引用死循环
         assert!(v.get("dns").is_none());
+        // clash_api 用于流量统计
+        assert_eq!(
+            v["experimental"]["clash_api"]["external_controller"],
+            "127.0.0.1:1081"
+        );
     }
 
     #[test]

@@ -366,6 +366,16 @@ pub async fn parse_share_link(text: String) -> Result<Server, String> {
 }
 
 #[tauri::command]
+pub async fn get_traffic() -> Result<(u64, u64), String> {
+    let cfg = load_cfg()?;
+    let port = pappus_core::traffic::clash_api_port(cfg.proxy.mixed_port, cfg.proxy.pac_port);
+    let t = pappus_core::traffic::fetch_traffic(port)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok((t.up, t.down))
+}
+
+#[tauri::command]
 pub async fn test_latency(state: State<'_, AppState>, id: String) -> Result<u128, String> {
     let _ = &state;
     let cfg = load_cfg()?;

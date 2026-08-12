@@ -149,3 +149,104 @@ a { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/* ================= v1.2 UI 打磨 ================= */
+html {
+  color-scheme: light dark; /* 原生控件（select 下拉等）跟随主题 */
+}
+body {
+  font-size: 15px;
+}
+
+/* 毛玻璃输入/下拉/文本域（全局统一，随主题变色） */
+.modal input,
+.modal select,
+.modal textarea,
+.settings-card input:not([type="checkbox"]),
+.settings-card select,
+.settings-card textarea,
+.head-actions input {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  backdrop-filter: blur(var(--blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.4);
+}
+.modal select option,
+.settings-card select option {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* iPhone 风格滑动开关：作用于全部 checkbox */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 14px;
+  background: rgba(120, 120, 128, 0.32);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+  margin: 0;
+}
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+input[type="checkbox"]:checked {
+  background: var(--accent);
+}
+input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+}
+
+/* 弹窗小窗口可滚动 */
+.modal {
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+/* 字号整体放大 */
+.page-head h2 { font-size: 24px; }
+.modal h2 { font-size: 18px; }
+.modal label,
+.settings-card label { font-size: 14px; }
+.tabs button { font-size: 14px; }
+.nav-item { font-size: 15px; }
+.status-card,
+.status-line { font-size: 14px; }
+.meta { font-size: 14px; }
+.icon-btn,
+.btn,
+.head-actions input { font-size: 14px; }
+.logs { font-size: 14px; }
+.pill { font-size: 13px; }
+
+/* 主按钮：渐变毛玻璃质感 */
+.modal .actions button[type="submit"],
+.btn.primary,
+.primary,
+.settings-card .actions button {
+  background: linear-gradient(135deg, var(--accent), #5856d6) !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: 0 4px 14px var(--accent-soft);
+}
+.modal .actions button[type="submit"]:hover,
+.btn.primary:hover,
+.primary:hover,
+.settings-card .actions button:hover {
+  filter: brightness(1.08);
+  color: #fff !important;
+}

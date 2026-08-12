@@ -8,6 +8,8 @@ export default {
     mode: "Mode",
     backend: "Backend",
     localOnly: "Local proxy only",
+    upload: "Upload",
+    download: "Download",
   },
   servers: {
     title: "Servers",

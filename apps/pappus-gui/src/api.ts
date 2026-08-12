@@ -60,6 +60,7 @@ export const api = {
   parseShareLink: (text: string) => invoke<Server>("parse_share_link", { text }),
   setProxyEnabled: (enabled: boolean, bin: string | null) =>
     invoke<void>("set_proxy_enabled", { enabled, bin }),
+  getTraffic: () => invoke<[number, number]>("get_traffic"),
   testLatency: (id: string) => invoke<number>("test_latency", { id }),
   generateQrcode: (serverId: string) =>
     invoke<string>("generate_qrcode", { serverId }),

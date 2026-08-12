@@ -64,10 +64,26 @@ function latencyText(latency: number | string): string {
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #98989d; flex-shrink: 0; }
 .status-dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .info { display: flex; flex-direction: column; min-width: 0; }
-.select { text-align: left; font-size: 15px; font-weight: 500; padding: 0; }
-.meta { color: var(--text-secondary); font-size: 13px; }
+.select {
+  text-align: left;
+  font-size: 16px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  backdrop-filter: blur(var(--blur)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.5);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+.select:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.meta { color: var(--text-secondary); font-size: 14px; }
 .pill {
-  font-size: 12px;
+  font-size: 13px;
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--bg-accent);
@@ -77,7 +93,7 @@ function latencyText(latency: number | string): string {
 .actions { margin-left: auto; display: flex; gap: 6px; }
 .icon-btn {
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: 14px;
   border-radius: var(--radius-sm);
   color: var(--text);
   background: var(--surface-strong);

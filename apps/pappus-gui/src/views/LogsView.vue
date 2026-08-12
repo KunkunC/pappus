@@ -9,11 +9,24 @@ const filter = ref("");
 let timer: ReturnType<typeof setInterval> | undefined;
 
 function clean(line: string): string {
-  return line
+  const formatted = formatLocalTime(line);
+  return formatted
     .replace(/\u001b\[[0-9;]*m/g, "")
     .replace(/\u0000/g, "")
     .replace(/\uFFFD/g, "")
     .trim();
+}
+
+function formatLocalTime(line: string): string {
+  const m = line.match(/^(\d{4}-\d{2}-\d{2}T[\d:.]+Z?)\s+/);
+  if (!m) return line;
+  const ts = new Date(m[1]);
+  if (Number.isNaN(ts.getTime())) return line;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const local =
+    `${ts.getFullYear()}-${pad(ts.getMonth() + 1)}-${pad(ts.getDate())} ` +
+    `${pad(ts.getHours())}:${pad(ts.getMinutes())}:${pad(ts.getSeconds())}`;
+  return line.replace(m[1], local);
 }
 
 const visible = computed(() =>

@@ -7,6 +7,8 @@ interface AppStoreState extends AppState {
   logs: string[];
   loading: boolean;
   error: string | null;
+  speeds: { up: number; down: number };
+  trafficPrev: { up: number; down: number; ts: number } | null;
   settings: Settings | null;
   latencyById: Record<string, number | "…" | "timeout">;
 }
@@ -25,6 +27,8 @@ export const useAppStore = defineStore("app", {
     logs: [],
     loading: false,
     error: null,
+    speeds: { up: 0, down: 0 },
+    trafficPrev: null,
     settings: null,
     latencyById: {},
   }),
@@ -81,6 +85,8 @@ export const useAppStore = defineStore("app", {
     },
     async toggleProxy(enabled: boolean, bin?: string | null) {
       this.error = null;
+      this.trafficPrev = null;
+      this.speeds = { up: 0, down: 0 };
       try {
         await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
         this.proxy_enabled = enabled;
@@ -90,6 +96,23 @@ export const useAppStore = defineStore("app", {
         throw e;
       } finally {
         await this.refreshLogs();
+      }
+    },
+    async pollTraffic() {
+      try {
+        const [up, down] = await api.getTraffic();
+        const now = Date.now();
+        const prev = this.trafficPrev;
+        if (prev) {
+          const dt = Math.max((now - prev.ts) / 1000, 0.1);
+          this.speeds = {
+            up: Math.max(0, (up - prev.up) / dt),
+            down: Math.max(0, (down - prev.down) / dt),
+          };
+        }
+        this.trafficPrev = { up, down, ts: now };
+      } catch {
+        this.speeds = { up: 0, down: 0 };
       }
     },
     async refreshLogs() {

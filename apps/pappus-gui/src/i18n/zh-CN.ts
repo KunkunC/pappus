@@ -8,6 +8,8 @@ export default {
     mode: "模式",
     backend: "内核",
     localOnly: "仅本地代理",
+    upload: "上传",
+    download: "下载",
   },
   servers: {
     title: "服务器",
