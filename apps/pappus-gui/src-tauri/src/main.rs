@@ -8,11 +8,20 @@ use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::store::ConfigStore;
 use pappus_core::config::{config_dir, config_path, lock_path};
 use pappus_core::logging::init_logging;
+use pappus_core::system_proxy::default_proxy;
+use tauri::{Manager, RunEvent};
 
 fn main() {
     let store = ConfigStore::new(config_path());
     let cfg = store.load().unwrap_or_default();
     let logs = init_logging(&cfg.logs, &config_dir().join("logs"));
+    let stale = CoreManager::cleanup_stale_kernels();
+    if stale > 0 {
+        tracing::warn!(
+            stale,
+            "removed stale sing-box processes left by previous exit"
+        );
+    }
     let mut manager = CoreManager::new();
     let _ = manager.acquire_lock(&lock_path());
     tauri::Builder::default()
@@ -56,6 +65,32 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let RunEvent::ExitRequested { .. } = event {
+                cleanup_on_exit(app);
+            }
+        });
+}
+
+fn cleanup_on_exit(app: &tauri::AppHandle) {
+    tracing::info!("app exit: stopping kernel, pac server and restoring system proxy");
+    let state = app.state::<AppState>();
+    if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        rt.block_on(async {
+            let mut manager = state.manager.lock().await;
+            let _ = manager.stop().await;
+            drop(manager);
+            if let Some((_, tx)) = state.pac.lock().await.take() {
+                let _ = tx.send(true);
+            }
+        });
+    }
+    if let Ok(proxy) = default_proxy() {
+        let _ = proxy.clear();
+    }
 }

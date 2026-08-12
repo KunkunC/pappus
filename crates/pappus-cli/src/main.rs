@@ -472,6 +472,10 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
     if let Some(path) = gfwlist_path() {
         rt = rt.with_gfwlist(path);
     }
+    let stale = CoreManager::cleanup_stale_kernels();
+    if stale > 0 {
+        eprintln!("removed {stale} stale sing-box process(es)");
+    }
     if let Err(e) = rt.manager.acquire_lock(&lock_path()) {
         return fail("lock", format!("another instance is running: {e}"));
     }

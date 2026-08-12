@@ -2,7 +2,7 @@ use fs2::FileExt;
 use serde_json::Value;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Command as StdCommand, Stdio};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -63,6 +63,28 @@ impl CoreManager {
 
     fn temp_config_path() -> PathBuf {
         std::env::temp_dir().join("pappus-singbox.json")
+    }
+
+    /// 清理上次异常退出残留的 sing-box 进程（以我们的临时配置路径为标识）。
+    /// 返回清理的进程数。崩溃/强退后端口仍被占用时，启动阶段调用可自愈。
+    pub fn cleanup_stale_kernels() -> usize {
+        let marker = Self::temp_config_path().to_string_lossy().into_owned();
+        let Ok(out) = StdCommand::new("pgrep").args(["-f", &marker]).output() else {
+            return 0;
+        };
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut killed = 0;
+        for pid in text.split_whitespace() {
+            if let Ok(status) = StdCommand::new("kill").args(["-9", pid]).status() {
+                if status.success() {
+                    killed += 1;
+                }
+            }
+        }
+        if killed > 0 {
+            tracing::info!(killed, "cleaned up stale sing-box processes");
+        }
+        killed
     }
 
     pub async fn start(&mut self, bin: &Path, config: &Value) -> Result<(), ProcessError> {
@@ -283,5 +305,29 @@ mod tests {
         let (bin, _keep) = stub(0);
         let err = m.run_supervised(&bin, &json!({"x": 1}), rx).await;
         assert!(matches!(err, Err(ProcessError::TooManyRestarts)));
+    }
+
+    #[test]
+    fn cleanup_stale_kernels_kills_marked_processes() {
+        // 启动一个带标记的假进程，验证启动自愈逻辑能回收残留内核
+        let Ok(mut child) = StdCommand::new("bash")
+            .args(["-c", "exec -a pappus-singbox.json sleep 60"])
+            .spawn()
+        else {
+            return;
+        };
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let can_list = StdCommand::new("pgrep")
+            .args(["-f", "pappus-singbox.json"])
+            .output()
+            .map(|o| !o.stdout.is_empty())
+            .unwrap_or(false);
+        if !can_list {
+            let _ = child.kill();
+            eprintln!("skipped: pgrep unavailable in sandbox");
+            return;
+        }
+        let killed = CoreManager::cleanup_stale_kernels();
+        assert!(killed >= 1, "expected to kill at least one stale process");
     }
 }
