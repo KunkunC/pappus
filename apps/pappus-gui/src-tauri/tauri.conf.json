@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build && bash ../../scripts/ensure-singbox.sh && mkdir -p resources/sing-box && cp ../../resources/sing-box/sing-box resources/sing-box/sing-box",
+    "beforeBuildCommand": "npm run build && bash ../../scripts/ensure-singbox.sh && mkdir -p src-tauri/resources/sing-box && cp ../../resources/sing-box/sing-box src-tauri/resources/sing-box/sing-box && cp ../../resources/gfwlist.txt src-tauri/resources/gfwlist.txt",
     "frontendDist": "../dist"
   },
   "app": {
@@ -28,7 +28,8 @@
       "dmg"
     ],
     "resources": [
-      "resources/sing-box/sing-box"
+      "resources/sing-box/sing-box",
+      "resources/gfwlist.txt"
     ],
     "icon": [
       "icons/32x32.png",
