@@ -3,114 +3,8 @@ use std::net::SocketAddr;
 use std::process::Command;
 use thiserror::Error;
 
-#[cfg(target_os = "macos")]
-mod mac_privileged {
-    use std::ffi::CString;
-    use std::os::raw::{c_char, c_int, c_void};
-    use std::sync::{Mutex, OnceLock};
-
-    const K_AUTH_FLAG_DEFAULTS: u32 = 0;
-    const K_AUTH_FLAG_EXTEND_RIGHTS: u32 = 1 << 1;
-    const K_AUTH_FLAG_INTERACTION_ALLOWED: u32 = 1 << 2;
-
-    #[repr(C)]
-    struct AuthorizationOpaqueRef {
-        _private: [u8; 0],
-    }
-    type AuthorizationRef = *mut AuthorizationOpaqueRef;
-
-    #[link(name = "Security", kind = "framework")]
-    extern "C" {
-        fn AuthorizationCreate(
-            rights: *const c_void,
-            options: *const c_void,
-            flags: u32,
-            authorization: *mut AuthorizationRef,
-        ) -> c_int;
-        fn AuthorizationExecuteWithPrivileges(
-            authorization: AuthorizationRef,
-            path_to_tool: *const c_char,
-            options: u32,
-            arguments: *const *const c_char,
-            communications_pipe: *mut c_void,
-        ) -> c_int;
-    }
-
-    struct AuthRef {
-        ptr: AuthorizationRef,
-        rights_granted: bool,
-    }
-    // 仅在进程内串行使用，不跨线程共享
-    unsafe impl Send for AuthRef {}
-    unsafe impl Sync for AuthRef {}
-
-    static AUTH: OnceLock<Mutex<Option<AuthRef>>> = OnceLock::new();
-
-    fn auth() -> &'static Mutex<Option<AuthRef>> {
-        AUTH.get_or_init(|| Mutex::new(None))
-    }
-
-    /// 以管理员权限执行 shell 脚本；首次会弹授权框，之后复用会话授权不再弹。
-    pub fn run_script(script: &str) -> Result<(), String> {
-        let mut guard = auth().lock().map_err(|e| e.to_string())?;
-        if guard.is_none() {
-            let mut ptr = std::ptr::null_mut();
-            let status = unsafe {
-                AuthorizationCreate(
-                    std::ptr::null(),
-                    std::ptr::null(),
-                    K_AUTH_FLAG_DEFAULTS,
-                    &mut ptr,
-                )
-            };
-            if status != 0 {
-                return Err(format!("AuthorizationCreate failed: {status}"));
-            }
-            *guard = Some(AuthRef {
-                ptr,
-                rights_granted: false,
-            });
-        }
-        let auth_ref = guard.as_ref().unwrap();
-        let flags = if auth_ref.rights_granted {
-            K_AUTH_FLAG_DEFAULTS
-        } else {
-            K_AUTH_FLAG_EXTEND_RIGHTS | K_AUTH_FLAG_INTERACTION_ALLOWED
-        };
-        let sh = CString::new("/bin/sh").map_err(|e| e.to_string())?;
-        let flag = CString::new("-c").map_err(|e| e.to_string())?;
-        let script_c = CString::new(script).map_err(|e| e.to_string())?;
-        let args = [
-            sh.as_ptr(),
-            flag.as_ptr(),
-            script_c.as_ptr(),
-            std::ptr::null(),
-        ];
-        let status = unsafe {
-            AuthorizationExecuteWithPrivileges(
-                auth_ref.ptr,
-                sh.as_ptr(),
-                flags,
-                args.as_ptr(),
-                std::ptr::null_mut(),
-            )
-        };
-        if status != 0 {
-            return Err(format!(
-                "AuthorizationExecuteWithPrivileges failed: {status}"
-            ));
-        }
-        if let Some(a) = guard.as_mut() {
-            a.rights_granted = true;
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Error)]
 pub enum SystemProxyError {
-    #[error("permission denied (macOS 需要管理员授权以设置系统代理)")]
-    PermissionDenied,
     #[error("unsupported desktop environment")]
     UnsupportedDesktop,
     #[error("command failed: {0}")]
@@ -295,33 +189,50 @@ impl SystemProxy for MacSystemProxy {
         if cmds.is_empty() {
             return Ok(());
         }
-        tracing::info!("requesting admin authorization to set macOS system proxy");
-        run_privileged_or_osascript(&cmds.join(" && "))
+        run_system_proxy(&cmds.join(" && "))
     }
 
     fn clear(&self) -> Result<(), SystemProxyError> {
         let service = macos_active_service().ok_or(SystemProxyError::UnsupportedDesktop)?;
-        tracing::info!("requesting admin authorization to clear macOS system proxy");
-        run_privileged_or_osascript(&macos_clear_commands(&service).join(" && "))
+        run_system_proxy(&macos_clear_commands(&service).join(" && "))
     }
 }
 
 #[cfg(target_os = "macos")]
-fn run_privileged_or_osascript(script: &str) -> Result<(), SystemProxyError> {
-    // osascript 弹授权框对未签名应用最可靠；特权执行（会话级缓存）作为兜底
-    match run_osascript(script) {
-        Ok(()) => Ok(()),
+fn run_system_proxy(script: &str) -> Result<(), SystemProxyError> {
+    // 与 tanpopo 相同：直接执行 networksetup（实测无需管理员权限），失败再回退 osascript
+    match run_direct(script) {
+        Ok(()) => {
+            tracing::info!("system proxy set via networksetup directly");
+            Ok(())
+        }
         Err(e) => {
-            tracing::warn!("osascript failed, trying privileged execution: {e}");
-            mac_privileged::run_script(script)
-                .map_err(|e| SystemProxyError::CommandFailed(format!("privileged exec: {e}")))
+            tracing::warn!("direct networksetup failed, falling back to osascript: {e}");
+            run_osascript(script)
         }
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn run_privileged_or_osascript(_script: &str) -> Result<(), SystemProxyError> {
+fn run_system_proxy(_script: &str) -> Result<(), SystemProxyError> {
     Err(SystemProxyError::UnsupportedDesktop)
+}
+
+#[cfg(target_os = "macos")]
+fn run_direct(script: &str) -> Result<(), SystemProxyError> {
+    let out = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .output()
+        .map_err(|e| SystemProxyError::CommandFailed(e.to_string()))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(SystemProxyError::CommandFailed(format!(
+            "networksetup: {detail}"
+        )))
+    }
 }
 
 pub fn gsettings_proxy_pairs(endpoints: &Endpoints, mode: ProxyMode) -> Vec<(String, String)> {
