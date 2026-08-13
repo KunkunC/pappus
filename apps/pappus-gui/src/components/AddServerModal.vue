@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, type Server } from "../api";
 import QrModal from "./QrModal.vue";
@@ -8,6 +8,9 @@ const props = defineProps<{ open: boolean; editing: Server | null }>();
 const emit = defineEmits<{ save: [server: Server]; close: [] }>();
 const { t } = useI18n();
 const tab = ref<"manual" | "link" | "scan">("manual");
+const tabIndex = computed(() =>
+  tab.value === "manual" ? 0 : tab.value === "link" ? 1 : 2
+);
 const linkInput = ref("");
 const parsed = ref<Server | null>(null);
 const parseError = ref("");
@@ -194,13 +197,30 @@ function onScanned(server: Server) {
       <h2>{{ editing ? t("servers.edit") : t("servers.add") }}</h2>
 
       <div class="tabs" role="tablist">
+        <span
+          class="tab-indicator"
+          :style="{ transform: `translateX(calc(${tabIndex} * 100% + ${tabIndex} * 4px))` }"
+        ></span>
         <button type="button" :class="{ active: tab === 'manual' }" @click="tab = 'manual'">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+          </svg>
           {{ t("servers.tabManual") }}
         </button>
         <button type="button" :class="{ active: tab === 'link' }" @click="tab = 'link'">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
           {{ t("servers.tabLink") }}
         </button>
         <button type="button" :class="{ active: tab === 'scan' }" @click="tab = 'scan'">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
           {{ t("servers.tabScan") }}
         </button>
       </div>
@@ -321,38 +341,40 @@ function onScanned(server: Server) {
         <QrModal
           :open="true"
           :server="null"
+          :embedded="true"
           @close="tab = 'manual'"
           @imported="onScanned"
         />
       </template>
 
-      <div v-if="tab !== 'manual'" class="actions cancel-only">
-        <button type="button" @click="emit('close')">{{ t("servers.cancel") }}</button>
-      </div>
     </form>
   </div>
 </template>
 
 <style scoped>
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  background: var(--bg-accent);
-  border-radius: var(--radius-md);
-}
+.tabs { position: relative; }
 .tabs button {
-  flex: 1;
-  padding: 6px 0;
-  border-radius: calc(var(--radius-md) - 3px);
-  font-size: 13px;
-  color: var(--text-secondary);
-  transition: background var(--transition), color var(--transition);
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
 }
-.tabs button.active {
+.tabs button svg { flex-shrink: 0; }
+.tab-indicator {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc((100% - 16px) / 3);
+  height: calc(100% - 8px);
+  border-radius: calc(var(--radius-md) - 5px);
   background: var(--surface-strong);
-  color: var(--text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform;
+  pointer-events: none;
 }
 .check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
 .preview {
@@ -371,5 +393,4 @@ function onScanned(server: Server) {
 }
 .primary { background: var(--accent) !important; color: #fff !important; }
 .primary:hover { filter: brightness(1.08); color: #fff !important; }
-.cancel-only { justify-content: flex-end; }
 </style>

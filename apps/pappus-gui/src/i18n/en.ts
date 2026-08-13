@@ -74,6 +74,9 @@ export default {
     close: "Close",
     cameraError: "Camera unavailable",
     decodeError: "No QR code found",
+    show: "Show",
+    scanHint: "Import a QR image, or tap Scan to use the camera",
+    ready: "Waiting for a QR code…",
   },
   logs: { title: "Logs", filter: "filter...", clear: "Clear", copy: "Copy" },
   settings: {
@@ -118,6 +121,8 @@ export default {
     lastExit: "Last exit",
     latency: "Latency",
     noServer: "No server selected",
+    consistent: "Consistent",
+    inconsistent: "Inconsistent",
     recentErrors: "Recent errors",
     noErrors: "No errors",
   },

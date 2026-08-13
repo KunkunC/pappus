@@ -74,6 +74,9 @@ export default {
     close: "关闭",
     cameraError: "无法打开相机",
     decodeError: "未识别到二维码",
+    show: "展示",
+    scanHint: "可导入二维码图片，或点击「扫码」调用相机",
+    ready: "等待二维码…",
   },
   logs: { title: "日志", filter: "过滤...", clear: "清空", copy: "复制" },
   settings: {
@@ -118,6 +121,8 @@ export default {
     lastExit: "上次退出",
     latency: "延迟",
     noServer: "未选择服务器",
+    consistent: "一致",
+    inconsistent: "不一致",
     recentErrors: "最近错误",
     noErrors: "暂无错误",
   },
