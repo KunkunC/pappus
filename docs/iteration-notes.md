@@ -55,11 +55,27 @@
 - 底部实时上传 / 下载速度栏（基于 sing-box clash_api 流量统计）
 - 设置页下拉框统一尺寸；添加服务器弹窗标签页 / 按钮风格统一（2026-08-13）
 
+### R4 规划中：连接可视化 + AI 接入（2026-08-13 设计已确认，文档先行，未实施）
+
+**连接可视化**
+- 新增「连接」页：本机 → 内核（sing-box）→ 服务器 三节点实时链路
+- 本机节点：代理开关、系统代理是否生效、本地端口监听
+- 内核节点：进程状态、启动时长、实时上传/下载速率、连接数
+- 服务器节点：名称/IP、TCP 延迟（≤5s 刷新）、TLS 握手状态、最近错误
+- 流畅动画：流量流光随速率联动；节点状态平滑过渡；深浅色适配；`prefers-reduced-motion` 关闭动画
+- 数据聚合命令 `get_diagram_state()`，1s 刷新；错误检测读日志 ERROR/FATAL
+
+**AI 接入（AI-native proxy）**
+- `crates/pappus-mcp`：stdio MCP server，工具 = 只读（get_status / get_traffic / list_servers / test_latency / get_logs / get_kernel_info / diagnose）+ 写（set_proxy / set_mode / select_server，`--allow-write` 门控）
+- `skills/pappus/`：给 agent 框架的 SKILL.md + 参考文档（架构、CLI/MCP 用法、故障排查决策树）
+- core 新增 `diagnose()` 结构化诊断 + CLI `pappus diagnose [--json]`
+- 日志支持 JSON lines 模式，便于 AI 分析与自我迭代
+
 ## 二、待办（backlog，按优先级）
 
 ### P0（体验）
 
-- **持久免密**：特权助手（SMAppService / 开机常驻 root helper）+ 代码签名 / 公证（需 Apple 开发者账号）——解决"重启后仍需输一次密码"
+- ~~持久免密~~（已取消：本机 macOS 上 `networksetup` 改系统代理无需 root，无需特权助手）
 - **Linux 产物 CI 化**：推送远端后由 GitHub Actions 自动构建 deb / AppImage（本机已有实测 amd64 deb 在 `outputs/linux/`）
 
 ### P1（功能）
@@ -67,6 +83,8 @@
 - 内核在线更新（软件内选择更新 sing-box）
 - 规则模式（Clash 风格 rule-set）
 - 订阅格式扩展（Clash YAML）
+- 连接可视化页（R4，PRD 已定稿）
+- AI 接入：MCP server / skills / diagnose / 结构化日志（R4，PRD 已定稿）
 
 ### P2（远期）
 
