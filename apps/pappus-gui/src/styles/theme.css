@@ -233,6 +233,93 @@ input[type="checkbox"]:checked::after {
 .logs { font-size: 14px; }
 .pill { font-size: 13px; }
 
+/* 下拉框统一尺寸与毛玻璃风格 */
+.modal select,
+.settings-card select,
+.head-actions select {
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 0 34px 0 12px !important;
+  font-size: 14px !important;
+  width: 100% !important;
+  border-radius: var(--radius-md) !important;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.settings-card .row {
+  align-items: flex-end;
+}
+.settings-card .row label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 弹窗：标签页与按钮统一主界面风格 */
+.modal .tabs {
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-accent);
+}
+.modal .tabs button {
+  flex: 1;
+  height: 36px;
+  border-radius: calc(var(--radius-md) - 5px);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.modal .tabs button:hover { color: var(--text); }
+.modal .tabs button.active {
+  background: var(--surface-strong);
+  color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.modal .actions button,
+.modal .file {
+  min-height: 38px !important;
+  padding: 0 18px !important;
+  border-radius: var(--radius-md) !important;
+  font-size: 14px !important;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface-strong) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.12s ease;
+}
+.modal .actions button:hover,
+.modal .file:hover {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+.modal .actions button:active,
+.modal .file:active { transform: scale(0.97); }
+.modal .actions button[type="submit"],
+.modal .actions button.primary {
+  background: linear-gradient(135deg, var(--accent), #5856d6) !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: 0 4px 14px var(--accent-soft);
+}
+.modal .actions button[type="submit"]:hover,
+.modal .actions button.primary:hover {
+  filter: brightness(1.08);
+  color: #fff !important;
+}
+
 /* 主按钮：渐变毛玻璃质感 */
 .modal .actions button[type="submit"],
 .btn.primary,
