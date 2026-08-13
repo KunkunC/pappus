@@ -27,6 +27,7 @@ describe("SettingsView", () => {
       language: "zh-CN",
       logLevel: "info",
       theme: "system",
+      subscriptionsAutoRefreshHours: 12,
     };
     const wrapper = mount(SettingsView, { global: { plugins: [i18n] } });
     expect((wrapper.find("#mixed-port").element as HTMLInputElement).value).toBe("1080");

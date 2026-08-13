@@ -82,6 +82,21 @@ pub fn merge_nodes(sub: &mut Subscription, nodes: Vec<Server>) {
     );
 }
 
+/// 判断订阅是否到期需要自动刷新；hours=0 表示关闭自动刷新。
+pub fn is_due(sub: &Subscription, hours: u32) -> bool {
+    if hours == 0 {
+        return false;
+    }
+    let Some(ts) = sub.updated_at.as_ref().and_then(|s| s.parse::<u64>().ok()) else {
+        return true;
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    now.saturating_sub(ts) >= u64::from(hours) * 3600
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,5 +173,37 @@ mod tests {
         merge_nodes(&mut sub, nodes.clone());
         assert_eq!(sub.nodes.len(), 1);
         assert!(sub.updated_at.is_some());
+    }
+
+    #[test]
+    fn auto_refresh_due_logic() {
+        let sub = Subscription {
+            id: "s".into(),
+            name: "n".into(),
+            url: "http://x".into(),
+            nodes: Vec::new(),
+            updated_at: None,
+        };
+        assert!(is_due(&sub, 12));
+        assert!(!is_due(&sub, 0));
+        let mut fresh = sub.clone();
+        fresh.updated_at = Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                .to_string(),
+        );
+        assert!(!is_due(&fresh, 12));
+        let mut old = sub;
+        old.updated_at = Some(
+            (std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                - 60 * 60 * 24)
+                .to_string(),
+        );
+        assert!(is_due(&old, 12));
     }
 }

@@ -44,6 +44,7 @@ export interface Settings {
   language: string;
   logLevel: string;
   theme: "system" | "light" | "dark";
+  subscriptionsAutoRefreshHours: number;
 }
 
 export const api = {

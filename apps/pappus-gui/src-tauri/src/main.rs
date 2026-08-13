@@ -4,11 +4,13 @@ mod commands;
 mod tray;
 
 use commands::AppState;
+use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::store::ConfigStore;
 use pappus_core::config::{config_dir, config_path, lock_path};
 use pappus_core::logging::init_logging;
 use pappus_core::system_proxy::default_proxy;
+use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent};
 
 fn main() {
@@ -30,6 +32,7 @@ fn main() {
             logs,
             pac: tokio::sync::Mutex::new(None),
             warning: tokio::sync::Mutex::new(None),
+            enabled: tokio::sync::Mutex::new(false),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
@@ -68,6 +71,54 @@ fn main() {
                     let app2 = handle.clone();
                     let state = app2.state::<AppState>();
                     commands::reconcile_system_proxy(&state).await;
+                }
+            });
+            // 内核看护：子进程意外退出时自动重启（带退避），并同步状态
+            let watch_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut restarts: Vec<Instant> = Vec::new();
+                loop {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    let app2 = watch_handle.clone();
+                    let state = app2.state::<AppState>();
+                    let enabled = *state.enabled.lock().await;
+                    if !enabled {
+                        continue;
+                    }
+                    let mut manager = state.manager.lock().await;
+                    if let Some(code) = manager.try_reap().await {
+                        tracing::warn!(code, "sing-box exited unexpectedly, restarting");
+                        restarts.retain(|t| t.elapsed() < Duration::from_secs(30));
+                        restarts.push(Instant::now());
+                        if restarts.len() > 3 {
+                            tracing::error!("sing-box crashed repeatedly, giving up");
+                            *state.enabled.lock().await = false;
+                            *state.warning.lock().await =
+                                Some("内核连续崩溃，已停止自动重启".into());
+                            continue;
+                        }
+                        if let Ok(cfg) = commands::load_cfg() {
+                            if let Some(bin) = commands::bundled_bin(&app2) {
+                                if let Ok(sb) = build_singbox_config(&cfg) {
+                                    match manager.start(&bin, &sb).await {
+                                        Ok(()) => {
+                                            tracing::info!("sing-box restarted by watchdog");
+                                        }
+                                        Err(e) => {
+                                            tracing::warn!(error = %e, "watchdog restart failed");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            // 订阅自动刷新：每 30 分钟检查一次到期订阅
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(1800)).await;
+                    commands::refresh_due_subscriptions().await;
                 }
             });
             Ok(())

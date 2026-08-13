@@ -93,5 +93,6 @@ export default {
     about: "About",
     aboutKernel: "Kernel",
     aboutNoKernel: "No bundled kernel found",
+    autoRefresh: "Subscription auto-refresh (hours, 0=off)",
   },
 };

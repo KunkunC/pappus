@@ -64,11 +64,52 @@ pub async fn reconcile_system_proxy(state: &AppState) {
     }
 }
 
+/// 订阅自动刷新：对到期的订阅拉取并合并节点（静默，失败保留旧节点）。
+pub async fn refresh_due_subscriptions() {
+    let mut cfg = match load_cfg() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let hours = cfg.subscriptions_auto_refresh_hours;
+    if hours == 0 {
+        return;
+    }
+    let mut changed = false;
+    for i in 0..cfg.subscriptions.len() {
+        if pappus_core::subscription::is_due(&cfg.subscriptions[i], hours) {
+            let url = cfg.subscriptions[i].url.clone();
+            match fetch_subscription(&url, Duration::from_secs(15)).await {
+                Ok(nodes) => {
+                    let name = cfg.subscriptions[i].name.clone();
+                    merge_nodes(&mut cfg.subscriptions[i], nodes.clone());
+                    changed = true;
+                    tracing::info!(
+                        sub = %name,
+                        count = nodes.len(),
+                        "auto refreshed subscription"
+                    );
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        sub = %cfg.subscriptions[i].name,
+                        error = %e,
+                        "auto refresh failed"
+                    );
+                }
+            }
+        }
+    }
+    if changed {
+        let _ = ConfigStore::new(config_path()).save(&cfg);
+    }
+}
+
 pub struct AppState {
     pub manager: Mutex<CoreManager>,
     pub logs: LogHandle,
     pub pac: Mutex<Option<(PacServer, watch::Sender<bool>)>>,
     pub warning: Mutex<Option<String>>,
+    pub enabled: Mutex<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -84,6 +125,7 @@ pub struct SettingsPayload {
     pub language: String,
     pub log_level: String,
     pub theme: String,
+    pub subscriptions_auto_refresh_hours: u32,
 }
 
 #[derive(Serialize)]
@@ -99,7 +141,7 @@ pub struct StateView {
     pub warning: Option<String>,
 }
 
-fn load_cfg() -> Result<AppConfig, String> {
+pub(crate) fn load_cfg() -> Result<AppConfig, String> {
     ConfigStore::new(config_path())
         .load()
         .map_err(|e| e.to_string())
@@ -118,7 +160,7 @@ fn gfwlist_path(app: &AppHandle) -> Option<PathBuf> {
         .ok()
 }
 
-fn bundled_bin(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn bundled_bin(app: &AppHandle) -> Option<PathBuf> {
     app.path()
         .resolve("resources/sing-box/sing-box", BaseDirectory::Resource)
         .ok()
@@ -328,6 +370,7 @@ pub async fn set_proxy_enabled(
             e.to_string()
         })?;
         tracing::info!("sing-box started");
+        *state.enabled.lock().await = true;
         let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
         if let Ok(proxy) = default_proxy() {
             match proxy.apply(&cfg.mode, &endpoints) {
@@ -344,6 +387,7 @@ pub async fn set_proxy_enabled(
         Ok(())
     } else {
         tracing::info!("proxy disable requested");
+        *state.enabled.lock().await = false;
         manager.stop().await.map_err(|e| e.to_string())?;
         tracing::info!("sing-box stopped");
         if let Ok(proxy) = default_proxy() {
@@ -433,6 +477,7 @@ pub async fn get_settings() -> Result<SettingsPayload, String> {
             .ok()
             .and_then(|v| v.as_str().map(|s| s.to_string()))
             .unwrap_or_else(|| "system".into()),
+        subscriptions_auto_refresh_hours: cfg.subscriptions_auto_refresh_hours,
     })
 }
 
@@ -462,6 +507,7 @@ pub async fn update_settings(
         "dark" => Theme::Dark,
         _ => Theme::System,
     };
+    cfg.subscriptions_auto_refresh_hours = settings.subscriptions_auto_refresh_hours;
     ConfigStore::new(config_path())
         .save(&cfg)
         .map_err(|e| e.to_string())?;
@@ -540,6 +586,7 @@ pub async fn set_mode(
     // 2) 系统代理始终按目标模式对齐（与内核是否运行无关），apply 内部先清理再设置
     if new_mode == ProxyMode::Local {
         tracing::info!("switch to local(direct): stopping kernel and clearing system proxy");
+        *state.enabled.lock().await = false;
         manager.stop().await.map_err(|e| e.to_string())?;
         if let Ok(proxy) = default_proxy() {
             let _ = proxy.clear();

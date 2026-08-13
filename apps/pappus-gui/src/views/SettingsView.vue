@@ -22,6 +22,7 @@ const form = reactive({
   language: "zh-CN",
   logLevel: "info",
   theme: "system" as "system" | "light" | "dark",
+  subscriptionsAutoRefreshHours: 12,
 });
 
 onMounted(async () => {
@@ -48,6 +49,7 @@ async function submit() {
     language: form.language,
     logLevel: form.logLevel,
     theme: form.theme,
+    subscriptionsAutoRefreshHours: Number(form.subscriptionsAutoRefreshHours),
   };
   emit("save", settings);
   saving.value = true;
@@ -150,6 +152,19 @@ async function submit() {
           <span class="muted">({{ store.kernel.arch }} · {{ store.kernel.source }})</span>
         </p>
         <p v-else class="about muted">{{ t("settings.aboutNoKernel") }}</p>
+      </section>
+
+      <section class="group">
+        <label>
+          {{ t("settings.autoRefresh") }}
+          <input
+            id="auto-refresh"
+            v-model.number="form.subscriptionsAutoRefreshHours"
+            type="number"
+            min="0"
+            max="720"
+          />
+        </label>
       </section>
 
       <div class="actions">

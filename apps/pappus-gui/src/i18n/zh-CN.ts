@@ -93,5 +93,6 @@ export default {
     about: "关于",
     aboutKernel: "内核",
     aboutNoKernel: "未找到内置内核",
+    autoRefresh: "订阅自动刷新（小时，0=关闭）",
   },
 };

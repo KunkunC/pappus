@@ -112,8 +112,14 @@ pub struct AppConfig {
     pub pac: PacSettings,
     pub logs: LogSettings,
     pub theme: Theme,
+    #[serde(default = "default_auto_refresh_hours")]
+    pub subscriptions_auto_refresh_hours: u32,
     pub singbox_bin: Option<String>,
     pub i18n: String,
+}
+
+fn default_auto_refresh_hours() -> u32 {
+    12
 }
 
 impl Default for AppConfig {
@@ -128,6 +134,7 @@ impl Default for AppConfig {
             pac: PacSettings::default(),
             logs: LogSettings::default(),
             theme: Theme::System,
+            subscriptions_auto_refresh_hours: default_auto_refresh_hours(),
             singbox_bin: None,
             i18n: "zh-CN".to_string(),
         }
