@@ -21,13 +21,23 @@ pub fn validate_server(s: &Server) -> Result<(), ServerError> {
     if s.port == 0 {
         return Err(ServerError::Invalid("port must be 1..=65535".into()));
     }
-    if s.password.is_empty() {
+    if s.password.is_empty() && !matches!(s.type_, ServerType::Vless | ServerType::Vmess) {
         return Err(ServerError::Invalid("password is required".into()));
     }
     if s.type_ == ServerType::Shadowsocks && s.cipher.as_deref().unwrap_or("").is_empty() {
         return Err(ServerError::Invalid(
             "cipher is required for shadowsocks".into(),
         ));
+    }
+    if matches!(s.type_, ServerType::Vless | ServerType::Vmess)
+        && s.uuid.as_deref().unwrap_or("").is_empty()
+    {
+        return Err(ServerError::Invalid(
+            "uuid is required for this protocol".into(),
+        ));
+    }
+    if matches!(s.type_, ServerType::Tuic | ServerType::WireGuard) {
+        return Err(ServerError::Invalid("protocol not supported yet".into()));
     }
     Ok(())
 }
@@ -121,6 +131,7 @@ mod tests {
             sni: None,
             udp: true,
             insecure: false,
+            ..Default::default()
         }
     }
 

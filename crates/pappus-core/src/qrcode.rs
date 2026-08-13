@@ -56,6 +56,7 @@ mod tests {
             sni: None,
             udp: true,
             insecure: false,
+            ..Default::default()
         }
     }
 

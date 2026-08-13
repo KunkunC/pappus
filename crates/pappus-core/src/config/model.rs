@@ -37,14 +37,20 @@ impl Default for ProxySettings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ServerType {
+    #[default]
     Trojan,
     Shadowsocks,
+    Vless,
+    Vmess,
+    Hysteria2,
+    Tuic,
+    WireGuard,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Server {
     pub id: String,
     #[serde(rename = "type")]
@@ -58,6 +64,30 @@ pub struct Server {
     pub udp: bool,
     #[serde(default)]
     pub insecure: bool,
+    #[serde(default)]
+    pub uuid: Option<String>,
+    #[serde(default)]
+    pub alter_id: Option<u16>,
+    #[serde(default)]
+    pub security: Option<String>,
+    #[serde(default)]
+    pub network: Option<String>,
+    #[serde(default)]
+    pub ws_path: Option<String>,
+    #[serde(default)]
+    pub ws_host: Option<String>,
+    #[serde(default)]
+    pub grpc_service_name: Option<String>,
+    #[serde(default)]
+    pub flow: Option<String>,
+    #[serde(default)]
+    pub reality_public_key: Option<String>,
+    #[serde(default)]
+    pub reality_short_id: Option<String>,
+    #[serde(default)]
+    pub obfs: Option<String>,
+    #[serde(default)]
+    pub obfs_password: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -379,8 +379,16 @@ mod tests {
         let mut m = CoreManager::new();
         m.start(&stub, &json!({"x": 1})).await.unwrap();
         assert!(m.is_running());
-        tokio::time::sleep(Duration::from_millis(1000)).await;
-        assert_eq!(m.try_reap().await, Some(0));
+        // 并行测试环境下子进程回收可能有延迟，轮询等待而不是固定 sleep。
+        let mut exited = None;
+        for _ in 0..50 {
+            if let Some(code) = m.try_reap().await {
+                exited = Some(code);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(exited, Some(0));
         assert!(!m.is_running());
         assert_eq!(m.last_exit(), Some(0));
     }

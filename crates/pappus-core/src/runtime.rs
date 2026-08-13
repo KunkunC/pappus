@@ -189,6 +189,7 @@ mod tests {
             sni: None,
             udp: true,
             insecure: false,
+            ..Default::default()
         };
         cfg.servers.push(server);
         cfg.selected_server = Some("abc".into());

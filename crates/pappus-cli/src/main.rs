@@ -41,7 +41,7 @@ enum Commands {
     },
     Servers {
         #[command(subcommand)]
-        cmd: ServersCmd,
+        cmd: Box<ServersCmd>,
     },
     Mode {
         #[command(subcommand)]
@@ -81,7 +81,7 @@ enum ServersCmd {
         name: String,
         host: String,
         port: u16,
-        password: String,
+        password: Option<String>,
         #[arg(long)]
         cipher: Option<String>,
         #[arg(long)]
@@ -90,6 +90,30 @@ enum ServersCmd {
         udp: bool,
         #[arg(long, default_value_t = false)]
         insecure: bool,
+        #[arg(long)]
+        uuid: Option<String>,
+        #[arg(long)]
+        alter_id: Option<u16>,
+        #[arg(long)]
+        security: Option<String>,
+        #[arg(long)]
+        network: Option<String>,
+        #[arg(long)]
+        path: Option<String>,
+        #[arg(long)]
+        ws_host: Option<String>,
+        #[arg(long)]
+        grpc_service_name: Option<String>,
+        #[arg(long)]
+        flow: Option<String>,
+        #[arg(long)]
+        pbk: Option<String>,
+        #[arg(long)]
+        sid: Option<String>,
+        #[arg(long)]
+        obfs: Option<String>,
+        #[arg(long)]
+        obfs_password: Option<String>,
     },
     List {
         #[arg(long, default_value_t = false)]
@@ -116,6 +140,30 @@ enum ServersCmd {
         udp: Option<bool>,
         #[arg(long)]
         insecure: Option<bool>,
+        #[arg(long)]
+        uuid: Option<String>,
+        #[arg(long)]
+        alter_id: Option<u16>,
+        #[arg(long)]
+        security: Option<String>,
+        #[arg(long)]
+        network: Option<String>,
+        #[arg(long)]
+        path: Option<String>,
+        #[arg(long)]
+        ws_host: Option<String>,
+        #[arg(long)]
+        grpc_service_name: Option<String>,
+        #[arg(long)]
+        flow: Option<String>,
+        #[arg(long)]
+        pbk: Option<String>,
+        #[arg(long)]
+        sid: Option<String>,
+        #[arg(long)]
+        obfs: Option<String>,
+        #[arg(long)]
+        obfs_password: Option<String>,
     },
 }
 
@@ -123,6 +171,9 @@ enum ServersCmd {
 enum TypeArg {
     Trojan,
     Shadowsocks,
+    Vless,
+    Vmess,
+    Hysteria2,
 }
 
 impl From<TypeArg> for ServerType {
@@ -130,6 +181,9 @@ impl From<TypeArg> for ServerType {
         match t {
             TypeArg::Trojan => ServerType::Trojan,
             TypeArg::Shadowsocks => ServerType::Shadowsocks,
+            TypeArg::Vless => ServerType::Vless,
+            TypeArg::Vmess => ServerType::Vmess,
+            TypeArg::Hysteria2 => ServerType::Hysteria2,
         }
     }
 }
@@ -269,7 +323,7 @@ fn main() {
         Commands::Config {
             cmd: ConfigCmd::Validate,
         } => validate_cmd(),
-        Commands::Servers { cmd } => servers_cmd(cmd),
+        Commands::Servers { cmd } => servers_cmd(*cmd),
         Commands::Run { singbox_bin } => run_cmd(singbox_bin),
         Commands::Diagnose { json } => diagnose_cmd(json),
         Commands::Proxy { cmd } => proxy_cmd(cmd),
@@ -400,6 +454,18 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
             sni,
             udp,
             insecure,
+            uuid,
+            alter_id,
+            security,
+            network,
+            path,
+            ws_host,
+            grpc_service_name,
+            flow,
+            pbk,
+            sid,
+            obfs,
+            obfs_password,
         } => {
             let server = Server {
                 id: String::new(),
@@ -407,11 +473,23 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
                 name,
                 host,
                 port,
-                password,
+                password: password.unwrap_or_default(),
                 cipher,
                 sni,
                 udp,
                 insecure,
+                uuid,
+                alter_id,
+                security,
+                network,
+                ws_path: path,
+                ws_host,
+                grpc_service_name,
+                flow,
+                reality_public_key: pbk,
+                reality_short_id: sid,
+                obfs,
+                obfs_password,
             };
             match add_server(&mut cfg, server) {
                 Ok(s) => {
@@ -459,6 +537,18 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
             sni,
             udp,
             insecure,
+            uuid,
+            alter_id,
+            security,
+            network,
+            path,
+            ws_host,
+            grpc_service_name,
+            flow,
+            pbk,
+            sid,
+            obfs,
+            obfs_password,
         } => {
             let idx = match cfg.servers.iter().position(|s| s.id == id) {
                 Some(i) => i,
@@ -488,6 +578,42 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
             }
             if let Some(v) = insecure {
                 s.insecure = v;
+            }
+            if let Some(v) = uuid {
+                s.uuid = Some(v);
+            }
+            if let Some(v) = alter_id {
+                s.alter_id = Some(v);
+            }
+            if let Some(v) = security {
+                s.security = Some(v);
+            }
+            if let Some(v) = network {
+                s.network = Some(v);
+            }
+            if let Some(v) = path {
+                s.ws_path = Some(v);
+            }
+            if let Some(v) = ws_host {
+                s.ws_host = Some(v);
+            }
+            if let Some(v) = grpc_service_name {
+                s.grpc_service_name = Some(v);
+            }
+            if let Some(v) = flow {
+                s.flow = Some(v);
+            }
+            if let Some(v) = pbk {
+                s.reality_public_key = Some(v);
+            }
+            if let Some(v) = sid {
+                s.reality_short_id = Some(v);
+            }
+            if let Some(v) = obfs {
+                s.obfs = Some(v);
+            }
+            if let Some(v) = obfs_password {
+                s.obfs_password = Some(v);
             }
             match update_server(&mut cfg, s) {
                 Ok(()) => {

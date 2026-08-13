@@ -15,6 +15,18 @@ const server: Server = {
   sni: "cdn.example.com",
   udp: true,
   insecure: false,
+  uuid: null,
+  alter_id: null,
+  security: null,
+  network: null,
+  ws_path: null,
+  ws_host: null,
+  grpc_service_name: null,
+  flow: null,
+  reality_public_key: null,
+  reality_short_id: null,
+  obfs: null,
+  obfs_password: null,
 };
 
 describe("ServerItem", () => {

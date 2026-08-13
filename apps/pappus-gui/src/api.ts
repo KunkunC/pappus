@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export interface Server {
   id: string;
-  type: "trojan" | "shadowsocks";
+  type: "trojan" | "shadowsocks" | "vless" | "vmess" | "hysteria2";
   name: string;
   host: string;
   port: number;
@@ -11,6 +11,18 @@ export interface Server {
   sni: string | null;
   udp: boolean;
   insecure: boolean;
+  uuid: string | null;
+  alter_id: number | null;
+  security: string | null;
+  network: string | null;
+  ws_path: string | null;
+  ws_host: string | null;
+  grpc_service_name: string | null;
+  flow: string | null;
+  reality_public_key: string | null;
+  reality_short_id: string | null;
+  obfs: string | null;
+  obfs_password: string | null;
 }
 
 export interface Subscription {

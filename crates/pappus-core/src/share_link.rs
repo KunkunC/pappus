@@ -23,10 +23,136 @@ pub fn parse_share_link(input: &str) -> Result<Server, ShareLinkError> {
         parse_ss(rest)
     } else if let Some(rest) = input.strip_prefix("trojan://") {
         parse_trojan(rest)
+    } else if let Some(rest) = input.strip_prefix("vless://") {
+        parse_vless(rest)
+    } else if let Some(rest) = input.strip_prefix("vmess://") {
+        parse_vmess(rest)
+    } else if let Some(rest) = input.strip_prefix("hysteria2://") {
+        parse_hysteria2(rest)
     } else {
         let scheme = input.split(':').next().unwrap_or("");
         Err(ShareLinkError::UnsupportedScheme(scheme.to_string()))
     }
+}
+
+fn parse_vless(rest: &str) -> Result<Server, ShareLinkError> {
+    let url = Url::parse(&format!("vless://{rest}"))
+        .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
+    let uuid = url.username().to_string();
+    if uuid.is_empty() {
+        return Err(ShareLinkError::MissingField("uuid"));
+    }
+    let host = url
+        .host_str()
+        .ok_or(ShareLinkError::MissingField("host"))?
+        .to_string();
+    let port = url.port().unwrap_or(443);
+    let pairs: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    let get = |key: &str| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+    let security = get("security");
+    let insecure =
+        get("allowInsecure").as_deref() == Some("1") || get("insecure").as_deref() == Some("1");
+    Ok(Server {
+        id: String::new(),
+        type_: ServerType::Vless,
+        name: url.fragment().unwrap_or("").to_string(),
+        host: host.clone(),
+        port,
+        password: String::new(),
+        cipher: None,
+        sni: get("sni").or(if security.as_deref() == Some("tls") {
+            Some(host.clone())
+        } else {
+            None
+        }),
+        udp: true,
+        insecure,
+        uuid: Some(uuid),
+        alter_id: None,
+        security,
+        network: get("type"),
+        ws_path: get("path"),
+        ws_host: get("host"),
+        grpc_service_name: get("serviceName"),
+        flow: get("flow"),
+        reality_public_key: get("pbk"),
+        reality_short_id: get("sid"),
+        obfs: None,
+        obfs_password: None,
+    })
+}
+
+fn parse_vmess(rest: &str) -> Result<Server, ShareLinkError> {
+    let decoded = decode_userinfo(rest)?;
+    let v: serde_json::Value = serde_json::from_str(&decoded)
+        .map_err(|_| ShareLinkError::InvalidUrl("vmess json".into()))?;
+    let host = v["add"].as_str().unwrap_or("").to_string();
+    if host.is_empty() {
+        return Err(ShareLinkError::MissingField("host"));
+    }
+    let port: u16 = v["port"].as_str().unwrap_or("0").parse().unwrap_or(0);
+    let tls = v["tls"].as_str().unwrap_or("");
+    let ws_host = v["host"].as_str().map(|s| s.to_string());
+    Ok(Server {
+        id: String::new(),
+        type_: ServerType::Vmess,
+        name: v["ps"].as_str().unwrap_or("").to_string(),
+        host,
+        port,
+        password: String::new(),
+        cipher: None,
+        sni: if tls == "tls" { ws_host.clone() } else { None },
+        udp: true,
+        insecure: v["allowInsecure"].as_str() == Some("1"),
+        uuid: Some(v["id"].as_str().unwrap_or("").to_string()),
+        alter_id: v["aid"].as_str().and_then(|s| s.parse().ok()),
+        security: Some(v["scy"].as_str().unwrap_or("auto").to_string()),
+        network: Some(v["net"].as_str().unwrap_or("tcp").to_string()),
+        ws_path: Some(v["path"].as_str().unwrap_or("").to_string()),
+        ws_host: if tls == "tls" { None } else { ws_host },
+        grpc_service_name: None,
+        flow: None,
+        reality_public_key: None,
+        reality_short_id: None,
+        obfs: None,
+        obfs_password: None,
+    })
+}
+
+fn parse_hysteria2(rest: &str) -> Result<Server, ShareLinkError> {
+    let url = Url::parse(&format!("hysteria2://{rest}"))
+        .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
+    let password = url.username().to_string();
+    let host = url
+        .host_str()
+        .ok_or(ShareLinkError::MissingField("host"))?
+        .to_string();
+    let port = url.port().unwrap_or(443);
+    let pairs: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    let get = |key: &str| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+    let insecure =
+        get("insecure").as_deref() == Some("1") || get("allowInsecure").as_deref() == Some("1");
+    Ok(Server {
+        id: String::new(),
+        type_: ServerType::Hysteria2,
+        name: url.fragment().unwrap_or("").to_string(),
+        host,
+        port,
+        password,
+        cipher: None,
+        sni: get("sni"),
+        udp: true,
+        insecure,
+        obfs: get("obfs"),
+        obfs_password: get("obfs-password"),
+        ..Default::default()
+    })
 }
 
 fn decode_userinfo(userinfo: &str) -> Result<String, ShareLinkError> {
@@ -57,6 +183,7 @@ fn build_ss(decoded: &str, hostport: &str, fragment: &str) -> Result<Server, Sha
         sni: None,
         udp: true,
         insecure: false,
+        ..Default::default()
     })
 }
 
@@ -115,6 +242,7 @@ fn parse_trojan(rest: &str) -> Result<Server, ShareLinkError> {
         insecure: url
             .query_pairs()
             .any(|(k, v)| (k == "allowInsecure" || k == "insecure") && v == "1"),
+        ..Default::default()
     })
 }
 
@@ -141,6 +269,82 @@ pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
             }
             Ok(url.to_string())
         }
+        ServerType::Vless => {
+            let mut url = Url::parse(&format!(
+                "vless://{}@{}:{}",
+                s.uuid.clone().unwrap_or_default(),
+                s.host,
+                s.port
+            ))
+            .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
+            url.set_fragment(Some(&s.name));
+            if let Some(n) = &s.network {
+                url.query_pairs_mut().append_pair("type", n);
+            }
+            if let Some(p) = &s.ws_path {
+                url.query_pairs_mut().append_pair("path", p);
+            }
+            if let Some(h) = &s.ws_host {
+                url.query_pairs_mut().append_pair("host", h);
+            }
+            if let Some(sni) = &s.sni {
+                url.query_pairs_mut().append_pair("sni", sni);
+            }
+            if let Some(sec) = &s.security {
+                url.query_pairs_mut().append_pair("security", sec);
+            }
+            if let Some(f) = &s.flow {
+                url.query_pairs_mut().append_pair("flow", f);
+            }
+            if let Some(p) = &s.reality_public_key {
+                url.query_pairs_mut().append_pair("pbk", p);
+            }
+            if let Some(sid) = &s.reality_short_id {
+                url.query_pairs_mut().append_pair("sid", sid);
+            }
+            if s.insecure {
+                url.query_pairs_mut().append_pair("allowInsecure", "1");
+            }
+            Ok(url.to_string())
+        }
+        ServerType::Vmess => {
+            let v = serde_json::json!({
+                "v": "2",
+                "ps": s.name,
+                "add": s.host,
+                "port": s.port.to_string(),
+                "id": s.uuid.clone().unwrap_or_default(),
+                "aid": s.alter_id.unwrap_or(0).to_string(),
+                "scy": s.security.clone().unwrap_or_else(|| "auto".into()),
+                "net": s.network.clone().unwrap_or_else(|| "tcp".into()),
+                "path": s.ws_path.clone().unwrap_or_default(),
+                "host": s.ws_host.clone().unwrap_or_default(),
+                "tls": if s.sni.is_some() { "tls" } else { "" },
+                "allowInsecure": s.insecure
+            });
+            Ok(format!("vmess://{}", URL_SAFE_NO_PAD.encode(v.to_string())))
+        }
+        ServerType::Hysteria2 => {
+            let mut url = Url::parse(&format!("hysteria2://{}@{}:{}", s.password, s.host, s.port))
+                .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
+            url.set_fragment(Some(&s.name));
+            if let Some(sni) = &s.sni {
+                url.query_pairs_mut().append_pair("sni", sni);
+            }
+            if let Some(o) = &s.obfs {
+                url.query_pairs_mut().append_pair("obfs", o);
+            }
+            if let Some(op) = &s.obfs_password {
+                url.query_pairs_mut().append_pair("obfs-password", op);
+            }
+            if s.insecure {
+                url.query_pairs_mut().append_pair("insecure", "1");
+            }
+            Ok(url.to_string())
+        }
+        ServerType::Tuic | ServerType::WireGuard => Err(ShareLinkError::UnsupportedScheme(
+            format!("{:?}", s.type_).to_lowercase(),
+        )),
     }
 }
 
@@ -191,9 +395,57 @@ mod tests {
     }
 
     #[test]
+    fn parse_vless_and_roundtrip() {
+        let s = parse_share_link(
+            "vless://12345678-1234-1234-1234-1234567890ab@1.2.3.4:443?type=ws&path=%2F&host=cdn.example.com&security=tls&sni=cdn.example.com&flow=xtls-rprx-vision#vless-node",
+        )
+        .unwrap();
+        assert_eq!(s.type_, ServerType::Vless);
+        assert_eq!(
+            s.uuid.as_deref(),
+            Some("12345678-1234-1234-1234-1234567890ab")
+        );
+        assert_eq!(s.network.as_deref(), Some("ws"));
+        assert_eq!(s.sni.as_deref(), Some("cdn.example.com"));
+        let link = generate_share_link(&s).unwrap();
+        let s2 = parse_share_link(&link).unwrap();
+        assert_eq!(s2.uuid, s.uuid);
+        assert_eq!(s2.host, s.host);
+    }
+
+    #[test]
+    fn parse_vmess() {
+        let json = r#"{"v":"2","ps":"vm","add":"1.2.3.4","port":"443","id":"12345678-1234-1234-1234-1234567890ab","aid":"0","scy":"auto","net":"ws","path":"/x","host":"cdn.example.com","tls":"tls"}"#;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json);
+        let s = parse_share_link(&format!("vmess://{b64}")).unwrap();
+        assert_eq!(s.type_, ServerType::Vmess);
+        assert_eq!(s.host, "1.2.3.4");
+        assert_eq!(s.sni.as_deref(), Some("cdn.example.com"));
+        let link = generate_share_link(&s).unwrap();
+        let s2 = parse_share_link(&link).unwrap();
+        assert_eq!(s2.uuid, s.uuid);
+    }
+
+    #[test]
+    fn parse_hysteria2_and_roundtrip() {
+        let s = parse_share_link(
+            "hysteria2://pass@1.2.3.4:443?sni=cdn.example.com&obfs=salamander&obfs-password=opw&insecure=1#hy",
+        )
+        .unwrap();
+        assert_eq!(s.type_, ServerType::Hysteria2);
+        assert_eq!(s.password, "pass");
+        assert_eq!(s.obfs.as_deref(), Some("salamander"));
+        assert!(s.insecure);
+        let link = generate_share_link(&s).unwrap();
+        let s2 = parse_share_link(&link).unwrap();
+        assert_eq!(s2.password, s.password);
+        assert_eq!(s2.sni, s.sni);
+    }
+
+    #[test]
     fn errors() {
         assert!(matches!(
-            parse_share_link("vless://x@y:1"),
+            parse_share_link("tuic://x@y:1"),
             Err(ShareLinkError::UnsupportedScheme(_))
         ));
         assert!(matches!(

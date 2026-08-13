@@ -15,7 +15,7 @@ use pappus_core::server::{
 };
 use pappus_core::share_link::parse_share_link as core_parse_share_link;
 use pappus_core::subscription::{fetch_subscription, merge_nodes};
-use pappus_core::system_proxy::{default_proxy, SystemProxy};
+use pappus_core::system_proxy::default_proxy;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::PathBuf;

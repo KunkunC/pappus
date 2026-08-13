@@ -13,8 +13,10 @@ const parsed = ref<Server | null>(null);
 const parseError = ref("");
 const parsing = ref(false);
 
+type Proto = "trojan" | "shadowsocks" | "vless" | "vmess" | "hysteria2";
+
 const form = reactive({
-  type_: "trojan" as "trojan" | "shadowsocks",
+  type_: "trojan" as Proto,
   name: "",
   host: "",
   port: 443,
@@ -23,6 +25,18 @@ const form = reactive({
   sni: "",
   udp: true,
   insecure: false,
+  uuid: "",
+  alter_id: 0,
+  security: "none",
+  network: "tcp",
+  ws_path: "/",
+  ws_host: "",
+  grpc_service_name: "",
+  flow: "",
+  reality_public_key: "",
+  reality_short_id: "",
+  obfs: "none",
+  obfs_password: "",
 });
 
 watch(
@@ -43,21 +57,51 @@ watch(
     form.sni = e?.sni ?? "";
     form.udp = e?.udp ?? true;
     form.insecure = e?.insecure ?? false;
+    form.uuid = e?.uuid ?? "";
+    form.alter_id = e?.alter_id ?? 0;
+    form.security = e?.security ?? "none";
+    form.network = e?.network ?? "tcp";
+    form.ws_path = e?.ws_path ?? "/";
+    form.ws_host = e?.ws_host ?? "";
+    form.grpc_service_name = e?.grpc_service_name ?? "";
+    form.flow = e?.flow ?? "";
+    form.reality_public_key = e?.reality_public_key ?? "";
+    form.reality_short_id = e?.reality_short_id ?? "";
+    form.obfs = e?.obfs ?? "none";
+    form.obfs_password = e?.obfs_password ?? "";
   }
 );
 
-const required = ["name", "host", "password"] as const;
 const errors = reactive<Record<string, string>>({});
 
 function validate(): boolean {
   Object.keys(errors).forEach((k) => delete errors[k]);
-  for (const key of required) {
-    if (!form[key].trim()) errors[key] = "required";
-  }
+  if (!form.name.trim()) errors.name = "required";
+  if (!form.host.trim()) errors.host = "required";
+  const needsPassword =
+    form.type_ === "trojan" ||
+    form.type_ === "shadowsocks" ||
+    form.type_ === "hysteria2";
+  if (needsPassword && !form.password.trim()) errors.password = "required";
+  if (
+    (form.type_ === "vless" || form.type_ === "vmess") &&
+    !form.uuid.trim()
+  )
+    errors.uuid = "required";
   if (form.port < 1 || form.port > 65535) errors.port = "invalid";
   if (form.type_ === "shadowsocks" && !form.cipher.trim()) errors.cipher = "required";
+  if (form.type_ === "hysteria2" && form.obfs === "salamander" && !form.obfs_password.trim())
+    errors.obfs_password = "required";
+  if (
+    form.type_ === "vless" &&
+    form.security === "reality" &&
+    !form.reality_public_key.trim()
+  )
+    errors.reality_public_key = "required";
   return Object.keys(errors).length === 0;
 }
+
+const isV2ray = () => form.type_ === "vless" || form.type_ === "vmess";
 
 function submit() {
   if (!validate()) return;
@@ -69,9 +113,42 @@ function submit() {
     port: form.port,
     password: form.password,
     cipher: form.type_ === "shadowsocks" ? form.cipher : null,
-    sni: form.type_ === "trojan" ? form.sni || null : null,
+    sni:
+      form.type_ === "trojan" || form.type_ === "hysteria2"
+        ? form.sni || null
+        : isV2ray()
+          ? form.sni || null
+          : null,
     udp: form.udp,
     insecure: form.insecure,
+    uuid: isV2ray() ? form.uuid.trim() || null : null,
+    alter_id: form.type_ === "vmess" ? form.alter_id : null,
+    security:
+      isV2ray() && form.security !== "none" ? form.security : null,
+    network: isV2ray() ? form.network : null,
+    ws_path:
+      isV2ray() && form.network === "ws" ? form.ws_path || null : null,
+    ws_host:
+      isV2ray() && form.network === "ws" ? form.ws_host || null : null,
+    grpc_service_name:
+      isV2ray() && form.network === "grpc"
+        ? form.grpc_service_name || null
+        : null,
+    flow: form.type_ === "vless" ? form.flow || null : null,
+    reality_public_key:
+      form.type_ === "vless" && form.security === "reality"
+        ? form.reality_public_key || null
+        : null,
+    reality_short_id:
+      form.type_ === "vless" && form.security === "reality"
+        ? form.reality_short_id || null
+        : null,
+    obfs:
+      form.type_ === "hysteria2" && form.obfs !== "none"
+        ? form.obfs
+        : null,
+    obfs_password:
+      form.type_ === "hysteria2" ? form.obfs_password || null : null,
   });
 }
 
@@ -133,16 +210,74 @@ function onScanned(server: Server) {
           <select v-model="form.type_">
             <option value="trojan">Trojan</option>
             <option value="shadowsocks">Shadowsocks</option>
+            <option value="vless">VLESS</option>
+            <option value="vmess">VMess</option>
+            <option value="hysteria2">Hysteria2</option>
           </select>
         </label>
         <label>{{ t("servers.name") }} <input id="name" v-model="form.name" /><span v-if="errors.name" class="error">{{ errorText(errors.name) }}</span></label>
         <label>{{ t("servers.host") }} <input id="host" v-model="form.host" /><span v-if="errors.host" class="error">{{ errorText(errors.host) }}</span></label>
         <label>{{ t("servers.port") }} <input id="port" v-model.number="form.port" type="number" /><span v-if="errors.port" class="error">{{ errorText(errors.port) }}</span></label>
-        <label>{{ t("servers.password") }} <input id="password" v-model="form.password" type="password" /><span v-if="errors.password" class="error">{{ errorText(errors.password) }}</span></label>
+        <label v-if="form.type_ !== 'vless' && form.type_ !== 'vmess'">
+          {{ t("servers.password") }} <input id="password" v-model="form.password" type="password" /><span v-if="errors.password" class="error">{{ errorText(errors.password) }}</span>
+        </label>
+        <label v-if="form.type_ === 'vless' || form.type_ === 'vmess'">
+          {{ t("servers.uuid") }} <input id="uuid" v-model="form.uuid" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /><span v-if="errors.uuid" class="error">{{ errorText(errors.uuid) }}</span>
+        </label>
+        <label v-if="form.type_ === 'vmess'">
+          {{ t("servers.alterId") }} <input id="alter-id" v-model.number="form.alter_id" type="number" min="0" />
+        </label>
         <label v-if="form.type_ === 'shadowsocks'">{{ t("servers.cipher") }} <input id="cipher" v-model="form.cipher" /></label>
-        <label v-if="form.type_ === 'trojan'">{{ t("servers.sni") }} <input id="sni" v-model="form.sni" /></label>
+        <label v-if="form.type_ === 'trojan' || form.type_ === 'hysteria2' || form.type_ === 'vless' || form.type_ === 'vmess'">
+          {{ t("servers.sni") }} <input id="sni" v-model="form.sni" />
+        </label>
+        <label v-if="form.type_ === 'vless' || form.type_ === 'vmess'">
+          {{ t("servers.security") }}
+          <select v-model="form.security">
+            <option value="none">none</option>
+            <option value="tls">tls</option>
+            <option v-if="form.type_ === 'vless'" value="reality">reality</option>
+          </select>
+        </label>
+        <label v-if="form.type_ === 'vless' || form.type_ === 'vmess'">
+          {{ t("servers.network") }}
+          <select v-model="form.network">
+            <option value="tcp">tcp</option>
+            <option value="ws">ws</option>
+            <option value="grpc">grpc</option>
+            <option value="http">http</option>
+          </select>
+        </label>
+        <label v-if="isV2ray() && form.network === 'ws'">
+          {{ t("servers.wsPath") }} <input id="ws-path" v-model="form.ws_path" spellcheck="false" />
+        </label>
+        <label v-if="isV2ray() && form.network === 'ws'">
+          {{ t("servers.wsHost") }} <input id="ws-host" v-model="form.ws_host" spellcheck="false" />
+        </label>
+        <label v-if="isV2ray() && form.network === 'grpc'">
+          {{ t("servers.grpcServiceName") }} <input id="grpc-service" v-model="form.grpc_service_name" spellcheck="false" />
+        </label>
+        <label v-if="form.type_ === 'vless' && form.security === 'reality'">
+          {{ t("servers.realityPbk") }} <input id="reality-pbk" v-model="form.reality_public_key" spellcheck="false" /><span v-if="errors.reality_public_key" class="error">{{ errorText(errors.reality_public_key) }}</span>
+        </label>
+        <label v-if="form.type_ === 'vless' && form.security === 'reality'">
+          {{ t("servers.realitySid") }} <input id="reality-sid" v-model="form.reality_short_id" spellcheck="false" />
+        </label>
+        <label v-if="form.type_ === 'vless'">
+          {{ t("servers.flow") }} <input id="flow" v-model="form.flow" spellcheck="false" placeholder="xtls-rprx-vision" />
+        </label>
+        <label v-if="form.type_ === 'hysteria2'">
+          {{ t("servers.obfs") }}
+          <select v-model="form.obfs">
+            <option value="none">none</option>
+            <option value="salamander">salamander</option>
+          </select>
+        </label>
+        <label v-if="form.type_ === 'hysteria2' && form.obfs === 'salamander'">
+          {{ t("servers.obfsPassword") }} <input id="obfs-password" v-model="form.obfs_password" /><span v-if="errors.obfs_password" class="error">{{ errorText(errors.obfs_password) }}</span>
+        </label>
         <label class="check"><input v-model="form.udp" type="checkbox" /> {{ t("servers.udp") }}</label>
-        <label v-if="form.type_ === 'trojan'" class="check">
+        <label v-if="form.type_ === 'trojan' || form.type_ === 'hysteria2' || form.type_ === 'vless' || form.type_ === 'vmess'" class="check">
           <input v-model="form.insecure" type="checkbox" />
           {{ t("servers.insecure") }}
         </label>
@@ -159,7 +294,7 @@ function onScanned(server: Server) {
             v-model="linkInput"
             rows="4"
             spellcheck="false"
-            placeholder="ss://... 或 trojan://..."
+            placeholder="ss:// / trojan:// / vless:// / vmess:// / hysteria2://"
           ></textarea>
         </label>
         <p v-if="parseError" class="error">{{ parseError }}</p>
