@@ -1,6 +1,6 @@
 export default {
   app: { title: "Pappus" },
-  nav: { servers: "Servers", subscriptions: "Subscriptions", logs: "Logs", settings: "Settings" },
+  nav: { servers: "Servers", subscriptions: "Subscriptions", logs: "Logs", settings: "Settings", connection: "Link" },
   status: {
     proxy: "Proxy",
     on: "ON",
@@ -94,5 +94,19 @@ export default {
     aboutKernel: "Kernel",
     aboutNoKernel: "No bundled kernel found",
     autoRefresh: "Subscription auto-refresh (hours, 0=off)",
+  },
+  connection: {
+    title: "Connection",
+    local: "Local",
+    kernel: "Kernel",
+    server: "Server",
+    systemProxy: "System Proxy",
+    running: "Running",
+    stopped: "Stopped",
+    lastExit: "Last exit",
+    latency: "Latency",
+    noServer: "No server selected",
+    recentErrors: "Recent errors",
+    noErrors: "No errors",
   },
 };

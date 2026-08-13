@@ -15,7 +15,7 @@ use pappus_core::server::{
 };
 use pappus_core::share_link::parse_share_link as core_parse_share_link;
 use pappus_core::subscription::{fetch_subscription, merge_nodes};
-use pappus_core::system_proxy::default_proxy;
+use pappus_core::system_proxy::{default_proxy, SystemProxy};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -417,6 +417,91 @@ pub async fn get_traffic() -> Result<(u64, u64), String> {
         .await
         .map_err(|e| e.to_string())?;
     Ok((t.up, t.down))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramState {
+    pub mode: String,
+    pub proxy_enabled: bool,
+    pub system_proxy_consistent: Option<bool>,
+    pub kernel_running: bool,
+    pub kernel_last_exit: Option<i32>,
+    pub server: Option<DiagramServer>,
+    pub traffic: (u64, u64),
+    pub recent_errors: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagramServer {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub latency_ms: Option<u128>,
+}
+
+#[tauri::command]
+pub async fn get_diagram_state(state: State<'_, AppState>) -> Result<DiagramState, String> {
+    let cfg = load_cfg()?;
+    let enabled = *state.enabled.lock().await;
+    let (kernel_running, kernel_last_exit) = {
+        let manager = state.manager.lock().await;
+        (manager.is_running(), manager.last_exit())
+    };
+    let system_proxy_consistent = match endpoints_from_cfg(&cfg) {
+        Ok(endpoints) => match default_proxy() {
+            Ok(p) => p.matches(&cfg.mode, &endpoints).ok(),
+            Err(_) => None,
+        },
+        Err(_) => None,
+    };
+    let server = cfg
+        .servers
+        .iter()
+        .find(|s| Some(&s.id) == cfg.selected_server.as_ref())
+        .map(|s| DiagramServer {
+            name: s.name.clone(),
+            host: s.host.clone(),
+            port: s.port,
+            latency_ms: None,
+        });
+    let server = match server {
+        Some(mut s) => {
+            s.latency_ms =
+                pappus_core::server::test_latency(&s.host, s.port, Duration::from_secs(2))
+                    .await
+                    .ok()
+                    .map(|d| d.as_millis());
+            Some(s)
+        }
+        None => None,
+    };
+    let traffic = pappus_core::traffic::fetch_traffic(pappus_core::traffic::clash_api_port(
+        cfg.proxy.mixed_port,
+        cfg.proxy.pac_port,
+    ))
+    .await
+    .unwrap_or_default();
+    let recent_errors = {
+        let ring = state.logs.ring.read().map_err(|e| e.to_string())?;
+        ring.iter()
+            .rev()
+            .filter(|l| l.contains("ERROR") || l.contains("FATAL"))
+            .take(5)
+            .cloned()
+            .collect()
+    };
+    Ok(DiagramState {
+        mode: mode_string(&cfg.mode),
+        proxy_enabled: enabled,
+        system_proxy_consistent,
+        kernel_running,
+        kernel_last_exit,
+        server,
+        traffic: (traffic.up, traffic.down),
+        recent_errors,
+    })
 }
 
 #[tauri::command]

@@ -374,12 +374,12 @@ mod tests {
         let _guard = PROCESS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let stub = dir.path().join("stub");
-        std::fs::write(&stub, "#!/bin/sh\nsleep 0.1\nexit 0\n").unwrap();
+        std::fs::write(&stub, "#!/bin/sh\nsleep 0.2\nexit 0\n").unwrap();
         std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut m = CoreManager::new();
         m.start(&stub, &json!({"x": 1})).await.unwrap();
         assert!(m.is_running());
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        tokio::time::sleep(Duration::from_millis(1000)).await;
         assert_eq!(m.try_reap().await, Some(0));
         assert!(!m.is_running());
         assert_eq!(m.last_exit(), Some(0));

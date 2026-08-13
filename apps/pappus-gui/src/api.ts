@@ -33,6 +33,17 @@ export interface AppState {
   warning: string | null;
 }
 
+export interface DiagramState {
+  mode: string;
+  proxyEnabled: boolean;
+  systemProxyConsistent: boolean | null;
+  kernelRunning: boolean;
+  kernelLastExit: number | null;
+  server: { name: string; host: string; port: number; latencyMs: number | null } | null;
+  traffic: [number, number];
+  recentErrors: string[];
+}
+
 export interface Settings {
   mode: "global" | "pac" | "manual";
   mixedPort: number;
@@ -62,6 +73,7 @@ export const api = {
   setProxyEnabled: (enabled: boolean, bin: string | null) =>
     invoke<void>("set_proxy_enabled", { enabled, bin }),
   getTraffic: () => invoke<[number, number]>("get_traffic"),
+  getDiagramState: () => invoke<DiagramState>("get_diagram_state"),
   testLatency: (id: string) => invoke<number>("test_latency", { id }),
   generateQrcode: (serverId: string) =>
     invoke<string>("generate_qrcode", { serverId }),

@@ -54,6 +54,7 @@ fn main() {
             commands::parse_share_link,
             commands::set_locale,
             commands::get_traffic,
+            commands::get_diagram_state,
             commands::get_settings,
             commands::update_settings,
             commands::set_mode,

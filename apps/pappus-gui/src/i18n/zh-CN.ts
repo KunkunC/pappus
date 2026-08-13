@@ -1,6 +1,6 @@
 export default {
   app: { title: "Pappus" },
-  nav: { servers: "服务器", subscriptions: "订阅", logs: "日志", settings: "设置" },
+  nav: { servers: "服务器", subscriptions: "订阅", logs: "日志", settings: "设置", connection: "连接" },
   status: {
     proxy: "代理",
     on: "开",
@@ -94,5 +94,19 @@ export default {
     aboutKernel: "内核",
     aboutNoKernel: "未找到内置内核",
     autoRefresh: "订阅自动刷新（小时，0=关闭）",
+  },
+  connection: {
+    title: "连接",
+    local: "本机",
+    kernel: "内核",
+    server: "服务器",
+    systemProxy: "系统代理",
+    running: "运行中",
+    stopped: "未运行",
+    lastExit: "上次退出",
+    latency: "延迟",
+    noServer: "未选择服务器",
+    recentErrors: "最近错误",
+    noErrors: "暂无错误",
   },
 };
