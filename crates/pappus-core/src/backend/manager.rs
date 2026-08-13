@@ -208,7 +208,7 @@ fn spawn_output_reader(pipe: Option<tokio::process::ChildStderr>, tag: &'static 
     });
 }
 
-pub(crate) fn sanitize_log_line(input: &str) -> String {
+pub fn sanitize_log_line(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for c in strip_ansi(input).chars() {
         // 丢弃替换字符与控制字符（保留换行/制表），避免日志出现"带叉的框"

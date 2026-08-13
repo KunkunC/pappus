@@ -3,7 +3,7 @@ use crate::backend::manager::CoreManager;
 use crate::config::model::AppConfig;
 use crate::runtime::endpoints_from_cfg;
 use crate::server::test_latency;
-use crate::system_proxy::{SystemProxy, SystemProxyError};
+use crate::system_proxy::SystemProxy;
 use crate::traffic::{clash_api_port, fetch_traffic};
 use serde::Serialize;
 use std::path::Path;
