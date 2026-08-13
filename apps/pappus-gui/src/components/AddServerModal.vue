@@ -361,8 +361,15 @@ function onScanned(server: Server) {
   justify-content: center;
   gap: 6px;
   padding: 0 8px;
+  background: transparent;
+  border: 0;
 }
 .tabs button svg { flex-shrink: 0; }
+.tabs button.active {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--accent);
+}
 .tab-indicator {
   position: absolute;
   top: 4px;
@@ -370,8 +377,7 @@ function onScanned(server: Server) {
   width: calc((100% - 16px) / 3);
   height: calc(100% - 8px);
   border-radius: calc(var(--radius-md) - 5px);
-  background: var(--surface-strong);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  background: var(--accent-soft);
   transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
   pointer-events: none;
