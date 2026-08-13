@@ -64,10 +64,12 @@ pub fn init_logging(settings: &LogSettings, dir: &Path) -> LogHandle {
     };
     // 框架类目标默认压到 warn，避免 trace 级别时 tao/wry 刷屏
     let filter = EnvFilter::new(format!("{},tao=warn,wry=warn", settings.level));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(move || writer.clone())
-        .init();
+    let builder = tracing_subscriber::fmt().with_env_filter(filter);
+    if settings.format == "json" {
+        builder.json().with_writer(move || writer.clone()).init();
+    } else {
+        builder.with_writer(move || writer.clone()).init();
+    }
     LogHandle {
         ring,
         dir: dir.to_path_buf(),

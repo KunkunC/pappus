@@ -101,6 +101,19 @@ fn status_reports_kernel_when_bundled() {
 }
 
 #[test]
+fn diagnose_json_contains_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = bin(dir.path())
+        .args(["diagnose", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["data"]["schema"], "diagnose.v1");
+    assert!(v["data"]["config"].is_object());
+}
+
+#[test]
 fn proxy_dry_run_prints_commands() {
     let dir = tempfile::tempdir().unwrap();
     bin(dir.path())

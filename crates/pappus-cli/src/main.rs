@@ -4,6 +4,7 @@ use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::model::{ProxyMode, Server, ServerType, Subscription};
 use pappus_core::config::store::ConfigStore;
 use pappus_core::config::{config_dir, config_path, lock_path};
+use pappus_core::diagnose::{build_report, fill_server_latency};
 use pappus_core::logging::init_logging;
 use pappus_core::qrcode::{decode_qrcode_png, generate_qrcode_png};
 use pappus_core::runtime::{endpoints_from_cfg, ProxyRuntime};
@@ -11,7 +12,8 @@ use pappus_core::server::{add_server, remove_server, update_server};
 use pappus_core::subscription::{fetch_subscription, merge_nodes};
 use pappus_core::system_proxy::{
     default_proxy, detect, gsettings_proxy_pairs, kde_proxy_pairs, macos_active_service,
-    macos_clear_commands, macos_set_proxy_commands, Endpoints, SystemProxyKind,
+    macos_clear_commands, macos_set_proxy_commands, Endpoints, NoopProxy, SystemProxy,
+    SystemProxyKind,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -50,6 +52,10 @@ enum Commands {
         cmd: ConfigCmd,
     },
     Status {
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    Diagnose {
         #[arg(long, default_value_t = false)]
         json: bool,
     },
@@ -265,6 +271,7 @@ fn main() {
         } => validate_cmd(),
         Commands::Servers { cmd } => servers_cmd(cmd),
         Commands::Run { singbox_bin } => run_cmd(singbox_bin),
+        Commands::Diagnose { json } => diagnose_cmd(json),
         Commands::Proxy { cmd } => proxy_cmd(cmd),
         Commands::Subscription { cmd } => subscription_cmd(cmd),
         Commands::Qr { cmd } => qr_cmd(cmd),
@@ -294,6 +301,56 @@ fn status_cmd() -> CliResult {
         "selected_server": cfg.selected_server,
         "kernel": kernel,
     }))
+}
+
+fn diagnose_cmd(json: bool) -> CliResult {
+    let (_, cfg) = match load() {
+        Ok(v) => v,
+        Err(e) => return fail("config", e.to_string()),
+    };
+    let proxy: Box<dyn SystemProxy> = match default_proxy() {
+        Ok(p) => p,
+        Err(_) => Box::new(NoopProxy),
+    };
+    let bin = resolve_singbox_bin(
+        cfg.singbox_bin.clone().map(PathBuf::from),
+        bundled_bin_path(),
+    )
+    .ok();
+    let log_path = config_dir().join("logs/pappus.log");
+    let mut report = {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(build_report(&cfg, None, bin.as_deref(), &*proxy, &log_path))
+    };
+    let mut m = CoreManager::new();
+    report.kernel.running = m.acquire_lock(&lock_path()).is_err();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(fill_server_latency(&mut report, Duration::from_secs(3)));
+
+    if json {
+        return ok(serde_json::to_value(&report).unwrap_or(Value::Null));
+    }
+    let latency = report
+        .server
+        .as_ref()
+        .and_then(|s| s.latency_ms)
+        .map(|ms| format!("{ms}ms"))
+        .unwrap_or_else(|| "n/a".into());
+    let summary = format!(
+        "mode={}\nkernel_running={}\nsystem_proxy_consistent={}\nserver_latency={}\nrecent_errors={}\ntraffic=up:{}B down:{}B",
+        report.config.mode,
+        report.kernel.running,
+        report
+            .system_proxy
+            .consistent
+            .map(|b| b.to_string())
+            .unwrap_or_else(|| "unknown".into()),
+        latency,
+        report.recent_errors.len(),
+        report.traffic.up,
+        report.traffic.down,
+    );
+    ok(json!({ "summary": summary }))
 }
 
 fn bundled_bin_path() -> Option<PathBuf> {

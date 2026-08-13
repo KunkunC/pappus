@@ -87,6 +87,8 @@ impl Default for PacSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogSettings {
     pub level: String,
+    #[serde(default = "default_log_format")]
+    pub format: String,
     pub max_size_mb: u64,
     pub max_files: u32,
 }
@@ -95,10 +97,15 @@ impl Default for LogSettings {
     fn default() -> Self {
         Self {
             level: "info".to_string(),
+            format: default_log_format(),
             max_size_mb: 10,
             max_files: 5,
         }
     }
+}
+
+fn default_log_format() -> String {
+    "text".to_string()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

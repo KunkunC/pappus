@@ -1,5 +1,6 @@
 pub mod backend;
 pub mod config;
+pub mod diagnose;
 pub mod logging;
 pub mod pac;
 pub mod qrcode;
