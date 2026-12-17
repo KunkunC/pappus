@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
+import Icon from "./Icon.vue";
 import type { Server } from "../api";
-
-const { t } = useI18n();
-
 defineProps<{
   server: Server;
   selected: boolean;
   latency?: number | string;
+  readonly?: boolean;
+  busy?: boolean;
 }>();
 const emit = defineEmits<{
   select: [id: string];
@@ -16,90 +16,148 @@ const emit = defineEmits<{
   test: [id: string];
   qr: [server: Server];
 }>();
-
-function latencyText(latency: number | string): string {
-  if (latency === "timeout") return t("servers.timeout");
-  if (latency === "…") return "…";
-  return `${latency}ms`;
-}
+const { t } = useI18n();
 </script>
-
 <template>
-  <li class="server card" :class="{ selected }">
-    <span class="status-dot" :class="{ on: selected }"></span>
-    <div class="info">
-      <button class="select" data-test="select" @click="emit('select', server.id)">
-        {{ server.name }}
+  <li class="server" :class="{ selected }">
+    <button
+      class="select"
+      data-test="select"
+      :disabled="busy"
+      :aria-pressed="selected"
+      :title="server.name + ' · ' + server.host + ':' + server.port"
+      @click="emit('select', server.id)"
+    >
+      <span class="radio"><Icon v-if="selected" name="check" :size="13" /></span>
+      <span class="info"
+        ><b class="truncate">{{ server.name }}</b>
+        <small class="truncate"
+          >{{ server.type.toUpperCase() }} · {{ server.host }}:{{ server.port }}</small
+        >
+      </span>
+    </button>
+    <div class="row-tools">
+      <button
+        class="test"
+        :disabled="latency === '…'"
+        :aria-label="t('servers.ping')"
+        :title="t('ui.tcp')"
+        :class="{ fast: typeof latency === 'number' && latency < 200, slow: latency === 'timeout' }"
+        @click="emit('test', server.id)"
+      >
+        <Icon name="speed" />{{
+          typeof latency === "number"
+            ? latency + " ms"
+            : latency === "timeout"
+              ? t("servers.timeout")
+              : (latency ?? t("servers.ping"))
+        }}
       </button>
-      <span class="meta">{{ server.type }} · {{ server.host }}:{{ server.port }}</span>
+      <button
+        class="icon"
+        :title="t('qr.title')"
+        :aria-label="t('qr.title')"
+        @click="emit('qr', server)"
+      >
+        <Icon name="qr" />
+      </button>
+      <template v-if="!readonly">
+        <button
+          class="icon"
+          :title="t('servers.edit')"
+          :aria-label="t('servers.edit')"
+          @click="emit('edit', server)"
+        >
+          <Icon name="edit" />
+        </button>
+        <button
+          class="icon danger"
+          :title="t('servers.delete')"
+          :aria-label="t('servers.delete')"
+          @click="emit('remove', server.id)"
+        >
+          <Icon name="trash" />
+        </button>
+      </template>
     </div>
-    <span v-if="latency !== undefined && latency !== null" class="latency pill">
-      {{ latencyText(latency) }}
-    </span>
-    <span class="actions">
-      <button class="icon-btn" title="ping" @click="emit('test', server.id)">{{ t("servers.ping") }}</button>
-      <button class="icon-btn" title="qr" @click="emit('qr', server)">QR</button>
-      <button class="icon-btn" @click="emit('edit', server)">{{ t("servers.edit") }}</button>
-      <button class="icon-btn danger" @click="emit('remove', server.id)">{{ t("servers.delete") }}</button>
-    </span>
   </li>
 </template>
-
 <style scoped>
-.card {
+.server {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  background: var(--surface);
-  backdrop-filter: blur(var(--blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow);
-  transition: transform var(--transition), border-color var(--transition);
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 13px;
+  min-width: 0;
 }
-.card:hover { transform: translateY(-1px); }
-.server.selected { border-color: var(--accent); }
-.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #98989d; flex-shrink: 0; }
-.status-dot.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.info { display: flex; flex-direction: column; min-width: 0; }
+.server + .server {
+  position: relative;
+}
+.server + .server:not(.selected)::before {
+  content: "";
+  height: 1px;
+  position: absolute;
+  top: 0;
+  inset-inline: 48px 14px;
+  background: var(--line);
+}
+.server.selected + .server::before {
+  display: none;
+}
+.server:hover {
+  background: var(--hover);
+}
+.server.selected {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--blue-edge);
+}
 .select {
+  flex: 1;
+  min-width: 0;
   text-align: left;
-  font-size: 16px;
-  font-weight: 500;
-  padding: 7px 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-strong);
-  backdrop-filter: blur(var(--blur)) saturate(1.5);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.5);
-  border: 1px solid var(--border);
-  color: var(--text);
-  transition: border-color var(--transition), box-shadow var(--transition);
+  justify-content: flex-start;
+  gap: 13px;
+  white-space: normal;
+  padding: 7px;
+  background: none;
+  border: 0;
+  box-shadow: none;
 }
-.select:hover {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+.radio {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--edge);
+  flex-shrink: 0;
 }
-.meta { color: var(--text-secondary); font-size: 14px; }
-.pill {
-  font-size: 13px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--bg-accent);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
+.selected .radio {
+  background: var(--blue);
+  border-color: transparent;
+  color: white;
 }
-.actions { margin-left: auto; display: flex; gap: 6px; }
-.icon-btn {
-  padding: 5px 10px;
+.info {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.info b {
   font-size: 14px;
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  background: var(--surface-strong);
-  border: 1px solid var(--border);
-  transition: background var(--transition), color var(--transition);
 }
-.icon-btn:hover { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-.icon-btn.danger:hover { background: rgba(255, 69, 58, 0.12); color: #ff453a; }
+.test {
+  background: var(--field);
+  color: var(--muted);
+  padding: 5px 9px;
+  font-size: 12px;
+  box-shadow: none;
+  min-width: 74px;
+}
+.test.fast {
+  color: var(--green);
+}
+.test.slow {
+  color: var(--red);
+}
 </style>

@@ -23,6 +23,8 @@ export interface Server {
   reality_short_id: string | null;
   obfs: string | null;
   obfs_password: string | null;
+  alpn?: string[];
+  fingerprint?: string | null;
 }
 
 export interface Subscription {
@@ -30,6 +32,8 @@ export interface Subscription {
   name: string;
   url: string;
   nodes: Server[];
+  skipped?: number;
+  usage?: { used: number; total: number | null; expire: number | null } | null;
   updated_at: string | null;
 }
 
@@ -52,12 +56,11 @@ export interface DiagramState {
   kernelRunning: boolean;
   kernelLastExit: number | null;
   server: { name: string; host: string; port: number; latencyMs: number | null } | null;
-  traffic: [number, number];
   recentErrors: string[];
 }
 
 export interface Settings {
-  mode: "global" | "pac" | "manual";
+  mode: "local" | "global" | "pac" | "manual";
   mixedPort: number;
   pacPort: number;
   listen: string;
@@ -75,6 +78,8 @@ export const api = {
   getSubscriptions: () => invoke<Subscription[]>("get_subscriptions"),
   addSubscription: (name: string, url: string) =>
     invoke<Subscription>("add_subscription", { name, url }),
+  editSubscription: (id: string, name: string, url: string) =>
+    invoke<void>("edit_subscription", { id, name, url }),
   refreshSubscription: (id: string) => invoke<number>("refresh_subscription", { id }),
   removeSubscription: (id: string) => invoke<void>("remove_subscription", { id }),
   addServer: (server: Server) => invoke<Server>("add_server", { server }),
@@ -87,12 +92,9 @@ export const api = {
   getTraffic: () => invoke<[number, number]>("get_traffic"),
   getDiagramState: () => invoke<DiagramState>("get_diagram_state"),
   testLatency: (id: string) => invoke<number>("test_latency", { id }),
-  generateQrcode: (serverId: string) =>
-    invoke<string>("generate_qrcode", { serverId }),
-  decodeQrcodeImage: (fileBase64: string) =>
-    invoke<Server>("decode_qrcode_image", { fileBase64 }),
-  captureQrcode: (frameBase64: string) =>
-    invoke<Server>("capture_qrcode", { frameBase64 }),
+  generateQrcode: (serverId: string) => invoke<string>("generate_qrcode", { serverId }),
+  decodeQrcodeImage: (fileBase64: string) => invoke<Server>("decode_qrcode_image", { fileBase64 }),
+  captureQrcode: (frameBase64: string) => invoke<Server>("capture_qrcode", { frameBase64 }),
   getLogs: (limit: number) => invoke<string[]>("get_logs", { limit }),
   clearLogs: () => invoke<void>("clear_logs"),
   setLocale: (locale: string) => invoke<void>("set_locale", { locale }),

@@ -11,26 +11,17 @@ pub enum BackendError {
 }
 
 pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
-    let server = cfg
-        .servers
-        .iter()
-        .find(|s| Some(&s.id) == cfg.selected_server.as_ref())
-        .ok_or(BackendError::NoServerSelected)?;
+    let server = crate::server::selected_server(cfg).ok_or(BackendError::NoServerSelected)?;
     let tag = format!("server-{}", server.id);
     let clash_port = crate::traffic::clash_api_port(cfg.proxy.mixed_port, cfg.proxy.pac_port);
-    let outbound = match server.type_ {
+    let mut outbound = match server.type_ {
         ServerType::Trojan => json!({
             "type": "trojan",
             "tag": tag,
             "server": server.host,
             "server_port": server.port,
             "password": server.password,
-            "tls": {
-                "enabled": true,
-                "server_name": server.sni.clone().unwrap_or_else(|| server.host.clone()),
-                "alpn": ["h2", "http/1.1"],
-                "insecure": server.insecure
-            }
+            "tls": tls_json(server)
         }),
         ServerType::Shadowsocks => json!({
             "type": "shadowsocks",
@@ -58,9 +49,6 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
             if let Some(tls) = tls_json(server) {
                 o["tls"] = tls;
             }
-            if let Some(t) = transport_json(server) {
-                o["transport"] = t;
-            }
             o
         }
         ServerType::Vmess => {
@@ -71,14 +59,11 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
             let mut o = json!({
                 "type": "vmess", "tag": tag, "server": server.host,
                 "server_port": server.port, "uuid": uuid,
-                "security": server.security.clone().unwrap_or_else(|| "auto".into()),
+                "security": server.security.as_deref().filter(|s| !matches!(*s, "tls" | "reality" | "")).unwrap_or("auto"),
                 "alter_id": server.alter_id.unwrap_or(0)
             });
             if let Some(tls) = tls_json(server) {
                 o["tls"] = tls;
-            }
-            if let Some(t) = transport_json(server) {
-                o["transport"] = t;
             }
             o
         }
@@ -104,6 +89,12 @@ pub fn build_singbox_config(cfg: &AppConfig) -> Result<Value, BackendError> {
             ));
         }
     };
+    if let Some(t) = transport_json(server) {
+        outbound["transport"] = t;
+    }
+    if !cfg.proxy.udp || !server.udp {
+        outbound["network"] = json!("tcp");
+    }
     Ok(json!({
         "log": { "level": cfg.logs.level },
         "inbounds": [{
@@ -128,7 +119,7 @@ fn tls_json(server: &Server) -> Option<Value> {
     let reality = server.security.as_deref() == Some("reality");
     let enabled = matches!(server.security.as_deref(), Some("tls") | Some("reality"))
         || server.sni.is_some()
-        || server.type_ == ServerType::Hysteria2;
+        || matches!(server.type_, ServerType::Hysteria2 | ServerType::Trojan);
     if !enabled {
         return None;
     }
@@ -137,8 +128,13 @@ fn tls_json(server: &Server) -> Option<Value> {
         "server_name": server.sni.clone().unwrap_or_else(|| server.host.clone()),
         "insecure": server.insecure
     });
+    if !server.alpn.is_empty() {
+        tls["alpn"] = json!(server.alpn);
+    }
+    if (reality || server.fingerprint.is_some()) && server.type_ != ServerType::Hysteria2 {
+        tls["utls"] = json!({ "enabled": true, "fingerprint": server.fingerprint.as_deref().unwrap_or("chrome") });
+    }
     if reality {
-        tls["utls"] = json!({ "enabled": true });
         tls["reality"] = json!({
             "enabled": true,
             "public_key": server.reality_public_key.clone().unwrap_or_default(),
@@ -153,7 +149,7 @@ fn transport_json(server: &Server) -> Option<Value> {
         Some("ws") => Some(json!({
             "type": "ws",
             "path": server.ws_path.clone().unwrap_or_default(),
-            "headers": { "Host": server.ws_host.clone().unwrap_or_default() }
+            "headers": { "Host": server.ws_host.as_deref().or(server.sni.as_deref()).unwrap_or(&server.host) }
         })),
         Some("grpc") => Some(json!({
             "type": "grpc",
@@ -161,7 +157,7 @@ fn transport_json(server: &Server) -> Option<Value> {
         })),
         Some("http") => Some(json!({
             "type": "http",
-            "host": [server.ws_host.clone().unwrap_or_default()],
+            "host": [server.ws_host.as_deref().or(server.sni.as_deref()).unwrap_or(&server.host)],
             "path": server.ws_path.clone().unwrap_or_default()
         })),
         _ => None,

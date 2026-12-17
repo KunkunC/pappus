@@ -1,6 +1,6 @@
+use crate::commit::{change, toggle};
 use base64::Engine as _;
 use pappus_core::backend::binary::{kernel_info, resolve_singbox_bin, KernelInfo};
-use pappus_core::backend::config::build_singbox_config;
 use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::config_path;
 use pappus_core::config::model::{AppConfig, ProxyMode, Server, Subscription, Theme};
@@ -8,18 +8,18 @@ use pappus_core::config::store::ConfigStore;
 use pappus_core::logging::LogHandle;
 use pappus_core::pac::PacServer;
 use pappus_core::qrcode::{decode_qrcode_png, generate_qrcode_png};
-use pappus_core::runtime::{build_pac_with_gfwlist, endpoints_from_cfg};
+use pappus_core::runtime::endpoints_from_cfg;
 use pappus_core::server::{
     add_server as core_add_server, remove_server as core_remove_server,
     select_server as core_select_server, update_server as core_update_server,
 };
 use pappus_core::share_link::parse_share_link as core_parse_share_link;
-use pappus_core::subscription::{fetch_subscription, merge_nodes};
+use pappus_core::subscription::{apply_feed, fetch_feed, subscription_url};
 use pappus_core::system_proxy::default_proxy;
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
+
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+
 use std::time::Duration;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager, State};
@@ -27,11 +27,12 @@ use tokio::sync::watch;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::tray;
+use tauri::Emitter;
 
 /// 系统代理自动对账：代理开启且处于 PAC/全局模式时，定期检查系统代理是否仍匹配，
 /// 被系统/其他软件清掉后自动重新应用，避免"用着用着失效"。
 pub async fn reconcile_system_proxy(state: &AppState) {
+    let manager = state.manager.lock().await;
     let cfg = match load_cfg() {
         Ok(c) => c,
         Err(_) => return,
@@ -39,11 +40,9 @@ pub async fn reconcile_system_proxy(state: &AppState) {
     if cfg.mode == ProxyMode::Local || cfg.mode == ProxyMode::Manual {
         return;
     }
-    let manager = state.manager.lock().await;
     if !manager.is_running() {
         return;
     }
-    drop(manager);
     let Ok(proxy) = default_proxy() else {
         return;
     };
@@ -64,44 +63,35 @@ pub async fn reconcile_system_proxy(state: &AppState) {
     }
 }
 
-/// 订阅自动刷新：对到期的订阅拉取并合并节点（静默，失败保留旧节点）。
-pub async fn refresh_due_subscriptions() {
-    let mut cfg = match load_cfg() {
-        Ok(c) => c,
-        Err(_) => return,
-    };
-    let hours = cfg.subscriptions_auto_refresh_hours;
-    if hours == 0 {
-        return;
-    }
-    let mut changed = false;
-    for i in 0..cfg.subscriptions.len() {
-        if pappus_core::subscription::is_due(&cfg.subscriptions[i], hours) {
-            let url = cfg.subscriptions[i].url.clone();
-            match fetch_subscription(&url, Duration::from_secs(15)).await {
-                Ok(nodes) => {
-                    let name = cfg.subscriptions[i].name.clone();
-                    merge_nodes(&mut cfg.subscriptions[i], nodes.clone());
-                    changed = true;
-                    tracing::info!(
-                        sub = %name,
-                        count = nodes.len(),
-                        "auto refreshed subscription"
-                    );
+pub async fn refresh_due_subscriptions(app: &AppHandle) {
+    let Ok(cfg) = load_cfg() else { return };
+    for sub in &cfg.subscriptions {
+        if pappus_core::subscription::is_due(sub, cfg.subscriptions_auto_refresh_hours) {
+            let state = app.state::<AppState>();
+            match refresh(app, &state, sub).await {
+                Ok(_) => {
+                    let _ = app.emit("pappus-state", ());
                 }
-                Err(e) => {
-                    tracing::warn!(
-                        sub = %cfg.subscriptions[i].name,
-                        error = %e,
-                        "auto refresh failed"
-                    );
-                }
+                Err(e) => tracing::warn!(error=%e,"auto refresh failed"),
             }
         }
     }
-    if changed {
-        let _ = ConfigStore::new(config_path()).save(&cfg);
+}
+
+// Only provider host and display fields go to the subscription list.
+fn public_sub(mut sub: Subscription) -> Subscription {
+    sub.url = subscription_url(&sub.url)
+        .ok()
+        .and_then(|u| u.host_str().map(String::from))
+        .unwrap_or_default();
+    for n in &mut sub.nodes {
+        n.password.clear();
+        n.uuid = None;
+        n.obfs_password = None;
+        n.ws_path = None;
+        n.grpc_service_name = None;
     }
+    sub
 }
 
 pub struct AppState {
@@ -154,29 +144,20 @@ fn mode_string(mode: &ProxyMode) -> String {
         .unwrap_or_else(|| "manual".into())
 }
 
-fn gfwlist_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .resolve("resources/gfwlist.txt", BaseDirectory::Resource)
-        .ok()
-}
-
-pub(crate) fn bundled_bin(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn bundled_bin<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     app.path()
         .resolve("resources/sing-box/sing-box", BaseDirectory::Resource)
         .ok()
         .filter(|p| p.exists())
 }
 
-fn load_gfw_rules(path: &Option<PathBuf>) -> pappus_core::pac::GfwRules {
-    path.as_ref()
-        .and_then(|p| pappus_core::pac::load_gfwlist(p).ok())
-        .unwrap_or_default()
-}
-
 #[tauri::command]
-pub async fn get_state(state: State<'_, AppState>, app: AppHandle) -> Result<StateView, String> {
-    let cfg = load_cfg()?;
+pub async fn get_state<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+) -> Result<StateView, String> {
     let manager = state.manager.lock().await;
+    let cfg = load_cfg()?;
     let kernel = resolve_singbox_bin(
         cfg.singbox_bin.clone().map(PathBuf::from),
         bundled_bin(&app),
@@ -185,7 +166,7 @@ pub async fn get_state(state: State<'_, AppState>, app: AppHandle) -> Result<Sta
     .ok();
     Ok(StateView {
         servers: cfg.servers.clone(),
-        subscriptions: cfg.subscriptions.clone(),
+        subscriptions: cfg.subscriptions.into_iter().map(public_sub).collect(),
         selected_server: cfg.selected_server.clone(),
         mode: mode_string(&cfg.mode),
         proxy_enabled: manager.is_running(),
@@ -203,60 +184,160 @@ pub async fn get_state(state: State<'_, AppState>, app: AppHandle) -> Result<Sta
 
 #[tauri::command]
 pub async fn get_subscriptions() -> Result<Vec<Subscription>, String> {
-    Ok(load_cfg()?.subscriptions)
-}
-
-#[tauri::command]
-pub async fn add_subscription(name: String, url: String) -> Result<Subscription, String> {
-    let mut cfg = load_cfg()?;
-    let sub = Subscription {
-        id: Uuid::new_v4().to_string(),
-        name,
-        url,
-        nodes: Vec::new(),
-        updated_at: None,
-    };
-    cfg.subscriptions.push(sub.clone());
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())?;
-    Ok(sub)
-}
-
-#[tauri::command]
-pub async fn refresh_subscription(id: String) -> Result<usize, String> {
-    let mut cfg = load_cfg()?;
-    let idx = cfg
+    Ok(load_cfg()?
         .subscriptions
-        .iter()
-        .position(|s| s.id == id)
-        .ok_or_else(|| format!("subscription not found: {id}"))?;
-    let url = cfg.subscriptions[idx].url.clone();
-    let nodes = fetch_subscription(&url, Duration::from_secs(10))
+        .into_iter()
+        .map(public_sub)
+        .collect())
+}
+
+#[tauri::command]
+pub async fn add_subscription<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+    name: String,
+    url: String,
+) -> Result<Subscription, String> {
+    let url = subscription_url(&url).map_err(|e| e.to_string())?;
+    let label = if name.trim().is_empty() {
+        url.host_str().unwrap_or_default().to_owned()
+    } else {
+        name.trim().to_owned()
+    };
+    let url = url.to_string();
+    if load_cfg()?.subscriptions.iter().any(|s| s.url == url) {
+        return Err("duplicate subscription".into());
+    }
+    let feed = fetch_feed(&url, Duration::from_secs(20))
         .await
         .map_err(|e| e.to_string())?;
-    merge_nodes(&mut cfg.subscriptions[idx], nodes.clone());
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())?;
-    Ok(nodes.len())
+    change(&app, &state, move |cfg| {
+        if cfg.subscriptions.iter().any(|s| s.url == url) {
+            return Err("duplicate subscription".into());
+        }
+        let mut sub = Subscription {
+            id: Uuid::new_v4().to_string(),
+            name: label,
+            url,
+            nodes: Vec::new(),
+            updated_at: None,
+            usage: None,
+            skipped: 0,
+        };
+        apply_feed(&mut sub, feed);
+        if cfg.selected_server.is_none() {
+            cfg.selected_server = sub.nodes.first().map(|n| n.id.clone());
+        }
+        cfg.subscriptions.push(sub.clone());
+        Ok(public_sub(sub))
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn remove_subscription(id: String) -> Result<(), String> {
-    let mut cfg = load_cfg()?;
-    cfg.subscriptions.retain(|s| s.id != id);
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())
+pub async fn edit_subscription<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+    id: String,
+    name: String,
+    url: String,
+) -> Result<(), String> {
+    let original = load_cfg()?
+        .subscriptions
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or("subscription not found")?;
+    let replacement = if url.trim().is_empty() {
+        None
+    } else {
+        let url = subscription_url(&url)
+            .map_err(|e| e.to_string())?
+            .to_string();
+        let feed = fetch_feed(&url, Duration::from_secs(20))
+            .await
+            .map_err(|e| e.to_string())?;
+        Some((url, feed))
+    };
+    change(&app, &state, move |cfg| {
+        if let Some((url, _)) = &replacement {
+            if cfg
+                .subscriptions
+                .iter()
+                .any(|s| s.id != id && &s.url == url)
+            {
+                return Err("duplicate subscription".into());
+            }
+        }
+        let sub = cfg
+            .subscriptions
+            .iter_mut()
+            .find(|s| **s == original)
+            .ok_or("subscription changed")?;
+        if let Some((url, feed)) = replacement {
+            sub.url = url;
+            apply_feed(sub, feed);
+        }
+        if !name.trim().is_empty() {
+            sub.name = name.trim().into();
+        }
+        Ok(())
+    })
+    .await
+}
+
+async fn refresh<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    state: &AppState,
+    original: &Subscription,
+) -> Result<usize, String> {
+    let feed = fetch_feed(&original.url, Duration::from_secs(20))
+        .await
+        .map_err(|e| e.to_string())?;
+    change(app, state, move |cfg| {
+        let sub = cfg
+            .subscriptions
+            .iter_mut()
+            .find(|s| s.id == original.id && *s == original)
+            .ok_or("subscription changed")?;
+        apply_feed(sub, feed);
+        Ok(sub.nodes.len())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn refresh_subscription<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<usize, String> {
+    let cfg = load_cfg()?;
+    let sub = cfg
+        .subscriptions
+        .iter()
+        .find(|s| s.id == id)
+        .ok_or("subscription not found")?;
+    refresh(&app, &state, sub).await
+}
+
+#[tauri::command]
+pub async fn remove_subscription<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<(), String> {
+    change(&app, &state, |cfg| {
+        cfg.subscriptions.retain(|s| s.id != id);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn generate_qrcode(server_id: String) -> Result<String, String> {
     let cfg = load_cfg()?;
     let server = cfg
-        .servers
-        .iter()
+        .all_servers()
         .find(|s| s.id == server_id)
         .ok_or_else(|| format!("server not found: {server_id}"))?;
     let png = generate_qrcode_png(server).map_err(|e| e.to_string())?;
@@ -286,124 +367,58 @@ pub async fn capture_qrcode(frame_base64: String) -> Result<Server, String> {
 }
 
 #[tauri::command]
-pub async fn add_server(state: State<'_, AppState>, server: Server) -> Result<Server, String> {
-    let _ = &state;
-    let (mut cfg, store) = {
-        let cfg = load_cfg()?;
-        let store = ConfigStore::new(config_path());
-        (cfg, store)
-    };
-    let saved = core_add_server(&mut cfg, server).map_err(|e| e.to_string())?;
-    store.save(&cfg).map_err(|e| e.to_string())?;
-    Ok(saved)
-}
-
-#[tauri::command]
-pub async fn update_server(state: State<'_, AppState>, server: Server) -> Result<(), String> {
-    let _ = &state;
-    let mut cfg = load_cfg()?;
-    core_update_server(&mut cfg, server).map_err(|e| e.to_string())?;
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn remove_server(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let _ = &state;
-    let mut cfg = load_cfg()?;
-    core_remove_server(&mut cfg, &id).map_err(|e| e.to_string())?;
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn select_server(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let _ = &state;
-    let mut cfg = load_cfg()?;
-    core_select_server(&mut cfg, &id).map_err(|e| e.to_string())?;
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn set_proxy_enabled(
+pub async fn add_server(
     state: State<'_, AppState>,
     app: AppHandle,
+    server: Server,
+) -> Result<Server, String> {
+    change(&app, &state, |cfg| {
+        core_add_server(cfg, server).map_err(|e| e.to_string())
+    })
+    .await
+}
+#[tauri::command]
+pub async fn update_server(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    server: Server,
+) -> Result<(), String> {
+    change(&app, &state, |cfg| {
+        core_update_server(cfg, server).map_err(|e| e.to_string())
+    })
+    .await
+}
+#[tauri::command]
+pub async fn remove_server(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    id: String,
+) -> Result<(), String> {
+    change(&app, &state, |cfg| {
+        core_remove_server(cfg, &id).map_err(|e| e.to_string())
+    })
+    .await
+}
+#[tauri::command]
+pub async fn select_server<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
+    id: String,
+) -> Result<(), String> {
+    change(&app, &state, |cfg| {
+        core_select_server(cfg, &id).map_err(|e| e.to_string())
+    })
+    .await
+}
+#[tauri::command]
+pub async fn set_proxy_enabled<R: tauri::Runtime>(
+    state: State<'_, AppState>,
+    app: AppHandle<R>,
     enabled: bool,
     bin: Option<String>,
 ) -> Result<(), String> {
-    let mut manager = state.manager.lock().await;
-    if enabled {
-        if manager.is_running() {
-            return Ok(());
-        }
-        tracing::info!("proxy enable requested");
-        let cfg = load_cfg()?;
-        if cfg.mode == ProxyMode::Local {
-            return Err("本地模式为直连，无需开启代理；请切换到 仅本地端口 / PAC / 全局".into());
-        }
-        let resolved = resolve_singbox_bin(
-            bin.or_else(|| cfg.singbox_bin.clone()).map(PathBuf::from),
-            bundled_bin(&app),
-        )
-        .map_err(|_| "sing-box kernel not found; please use the bundled app".to_string())?;
-        let mut pac_guard = state.pac.lock().await;
-        if cfg.mode == ProxyMode::Pac && pac_guard.is_none() {
-            let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
-                .parse::<SocketAddr>()
-                .map_err(|e| e.to_string())?;
-            let gfw = gfwlist_path(&app);
-            let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
-                &cfg,
-                &load_gfw_rules(&gfw),
-            )));
-            let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
-            *pac_guard = Some((server, tx));
-        }
-        drop(pac_guard);
-        let sb_cfg = build_singbox_config(&cfg).map_err(|e| e.to_string())?;
-        manager.start(&resolved, &sb_cfg).await.map_err(|e| {
-            tracing::error!("sing-box start failed: {e}");
-            e.to_string()
-        })?;
-        tracing::info!("sing-box started");
-        *state.enabled.lock().await = true;
-        let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
-        if let Ok(proxy) = default_proxy() {
-            match proxy.apply(&cfg.mode, &endpoints) {
-                Ok(()) => {
-                    *state.warning.lock().await = None;
-                }
-                Err(e) => {
-                    tracing::warn!("system proxy apply failed (degraded to manual): {e}");
-                    *state.warning.lock().await =
-                        Some(format!("系统代理设置失败，已降级为本地模式：{e}"));
-                }
-            }
-        }
-        Ok(())
-    } else {
-        tracing::info!("proxy disable requested");
-        *state.enabled.lock().await = false;
-        manager.stop().await.map_err(|e| e.to_string())?;
-        tracing::info!("sing-box stopped");
-        if let Ok(proxy) = default_proxy() {
-            if let Err(e) = proxy.clear() {
-                tracing::warn!("system proxy clear failed: {e}");
-                *state.warning.lock().await = Some(format!("系统代理还原失败：{e}"));
-            }
-        }
-        let mut pac_guard = state.pac.lock().await;
-        if let Some((_, tx)) = pac_guard.take() {
-            let _ = tx.send(true);
-        }
-        Ok(())
-    }
+    toggle(&app, &state, enabled, bin).await
 }
-
 #[tauri::command]
 pub async fn parse_share_link(text: String) -> Result<Server, String> {
     core_parse_share_link(&text).map_err(|e| e.to_string())
@@ -428,7 +443,7 @@ pub struct DiagramState {
     pub kernel_running: bool,
     pub kernel_last_exit: Option<i32>,
     pub server: Option<DiagramServer>,
-    pub traffic: (u64, u64),
+
     pub recent_errors: Vec<String>,
 }
 
@@ -449,25 +464,26 @@ pub async fn get_diagram_state(state: State<'_, AppState>) -> Result<DiagramStat
         let manager = state.manager.lock().await;
         (manager.is_running(), manager.last_exit())
     };
-    let system_proxy_consistent = match endpoints_from_cfg(&cfg) {
-        Ok(endpoints) => match default_proxy() {
-            Ok(p) => p.matches(&cfg.mode, &endpoints).ok(),
-            Err(_) => None,
-        },
-        Err(_) => None,
-    };
-    let server = cfg
-        .servers
-        .iter()
-        .find(|s| Some(&s.id) == cfg.selected_server.as_ref())
-        .map(|s| DiagramServer {
-            name: s.name.clone(),
-            host: s.host.clone(),
-            port: s.port,
-            latency_ms: None,
-        });
+    let system_proxy_consistent =
+        if !kernel_running || !matches!(cfg.mode, ProxyMode::Pac | ProxyMode::Global) {
+            None
+        } else {
+            match endpoints_from_cfg(&cfg) {
+                Ok(endpoints) => match default_proxy() {
+                    Ok(p) => p.matches(&cfg.mode, &endpoints).ok(),
+                    Err(_) => None,
+                },
+                Err(_) => None,
+            }
+        };
+    let server = pappus_core::server::selected_server(&cfg).map(|s| DiagramServer {
+        name: s.name.clone(),
+        host: s.host.clone(),
+        port: s.port,
+        latency_ms: None,
+    });
     let server = match server {
-        Some(mut s) => {
+        Some(mut s) if kernel_running => {
             s.latency_ms =
                 pappus_core::server::test_latency(&s.host, s.port, Duration::from_secs(2))
                     .await
@@ -475,14 +491,8 @@ pub async fn get_diagram_state(state: State<'_, AppState>) -> Result<DiagramStat
                     .map(|d| d.as_millis());
             Some(s)
         }
-        None => None,
+        other => other,
     };
-    let traffic = pappus_core::traffic::fetch_traffic(pappus_core::traffic::clash_api_port(
-        cfg.proxy.mixed_port,
-        cfg.proxy.pac_port,
-    ))
-    .await
-    .unwrap_or_default();
     let recent_errors = {
         let ring = state.logs.ring.read().map_err(|e| e.to_string())?;
         ring.iter()
@@ -499,7 +509,7 @@ pub async fn get_diagram_state(state: State<'_, AppState>) -> Result<DiagramStat
         kernel_running,
         kernel_last_exit,
         server,
-        traffic: (traffic.up, traffic.down),
+
         recent_errors,
     })
 }
@@ -509,8 +519,7 @@ pub async fn test_latency(state: State<'_, AppState>, id: String) -> Result<u128
     let _ = &state;
     let cfg = load_cfg()?;
     let server = cfg
-        .servers
-        .iter()
+        .all_servers()
         .find(|s| s.id == id)
         .ok_or_else(|| format!("server not found: {id}"))?;
     pappus_core::server::test_latency(&server.host, server.port, Duration::from_secs(3))
@@ -536,15 +545,17 @@ pub async fn clear_logs(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn set_locale(state: State<'_, AppState>, locale: String) -> Result<(), String> {
-    let _ = &state;
-    let mut cfg = load_cfg()?;
-    cfg.i18n = locale;
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())
+pub async fn set_locale(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    locale: String,
+) -> Result<(), String> {
+    change(&app, &state, |cfg| {
+        cfg.i18n = locale;
+        Ok(())
+    })
+    .await
 }
-
 #[tauri::command]
 pub async fn get_settings() -> Result<SettingsPayload, String> {
     let cfg = load_cfg()?;
@@ -572,130 +583,53 @@ pub async fn update_settings(
     app: AppHandle,
     settings: SettingsPayload,
 ) -> Result<(), String> {
-    let mut cfg = load_cfg()?;
-    cfg.mode = match settings.mode.as_str() {
-        "global" => ProxyMode::Global,
-        "pac" => ProxyMode::Pac,
-        "manual" => ProxyMode::Manual,
-        _ => ProxyMode::Local,
-    };
-    cfg.proxy.mixed_port = settings.mixed_port;
-    cfg.proxy.pac_port = settings.pac_port;
-    cfg.proxy.listen = settings.listen;
-    cfg.proxy.udp = settings.udp;
-    cfg.pac.use_gfwlist = settings.use_gfwlist;
-    cfg.pac.custom_rules = settings.custom_rules;
-    cfg.i18n = settings.language;
-    cfg.logs.level = settings.log_level;
-    cfg.theme = match settings.theme.as_str() {
-        "light" => Theme::Light,
-        "dark" => Theme::Dark,
-        _ => Theme::System,
-    };
-    cfg.subscriptions_auto_refresh_hours = settings.subscriptions_auto_refresh_hours;
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())?;
-    // 设置变更后，若 PAC 模式且代理运行中，重启 PAC 服务以加载最新规则
-    if cfg.mode == ProxyMode::Pac {
-        let manager = state.manager.lock().await;
-        if manager.is_running() {
-            let mut pac_guard = state.pac.lock().await;
-            if let Some((_, tx)) = pac_guard.take() {
-                let _ = tx.send(true);
-                tokio::time::sleep(Duration::from_millis(150)).await;
-            }
-            let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
-                .parse::<SocketAddr>()
-                .map_err(|e| e.to_string())?;
-            let gfw = gfwlist_path(&app);
-            let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
-                &cfg,
-                &load_gfw_rules(&gfw),
-            )));
-            let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
-            *pac_guard = Some((server, tx));
+    change(&app, &state, |cfg| {
+        if settings
+            .custom_rules
+            .iter()
+            .any(|r| pappus_core::pac::parse_user_rule(r).is_err())
+        {
+            return Err("invalid PAC rule".into());
         }
-    }
-    tray::refresh_tray_servers(&app);
-    Ok(())
+        cfg.mode = match settings.mode.as_str() {
+            "global" => ProxyMode::Global,
+            "pac" => ProxyMode::Pac,
+            "manual" => ProxyMode::Manual,
+            _ => ProxyMode::Local,
+        };
+        cfg.proxy.mixed_port = settings.mixed_port;
+        cfg.proxy.pac_port = settings.pac_port;
+        cfg.proxy.listen = settings.listen;
+        cfg.proxy.udp = settings.udp;
+        cfg.pac.use_gfwlist = settings.use_gfwlist;
+        cfg.pac.custom_rules = settings.custom_rules;
+        cfg.i18n = settings.language;
+        cfg.logs.level = settings.log_level;
+        cfg.theme = match settings.theme.as_str() {
+            "light" => Theme::Light,
+            "dark" => Theme::Dark,
+            _ => Theme::System,
+        };
+        cfg.subscriptions_auto_refresh_hours = settings.subscriptions_auto_refresh_hours;
+        Ok(())
+    })
+    .await
 }
-
 #[tauri::command]
 pub async fn set_mode(
     state: State<'_, AppState>,
     app: AppHandle,
     mode: String,
 ) -> Result<(), String> {
-    let mut cfg = load_cfg()?;
-    let new_mode = match mode.as_str() {
-        "global" => ProxyMode::Global,
-        "pac" => ProxyMode::Pac,
-        "manual" => ProxyMode::Manual,
-        _ => ProxyMode::Local,
-    };
-    cfg.mode = new_mode;
-    ConfigStore::new(config_path())
-        .save(&cfg)
-        .map_err(|e| e.to_string())?;
-    let mut manager = state.manager.lock().await;
-    let endpoints = endpoints_from_cfg(&cfg).map_err(|e| e.to_string())?;
-
-    // 1) 管理 PAC 服务（仅内核运行时提供）
-    let mut pac_guard = state.pac.lock().await;
-    if new_mode == ProxyMode::Pac {
-        if let Some((_, tx)) = pac_guard.take() {
-            let _ = tx.send(true);
-            // 等旧监听端口释放，避免新服务绑定冲突
-            tokio::time::sleep(Duration::from_millis(150)).await;
-        }
-        if manager.is_running() {
-            let gfw = gfwlist_path(&app);
-            let addr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
-                .parse::<SocketAddr>()
-                .map_err(|e| e.to_string())?;
-            let pac = Arc::new(RwLock::new(build_pac_with_gfwlist(
-                &cfg,
-                &load_gfw_rules(&gfw),
-            )));
-            let (server, tx) = PacServer::start(addr, pac).map_err(|e| e.to_string())?;
-            *pac_guard = Some((server, tx));
-        }
-    } else if pac_guard.is_some() {
-        if let Some((_, tx)) = pac_guard.take() {
-            let _ = tx.send(true);
-        }
-    }
-    drop(pac_guard);
-
-    // 2) 系统代理始终按目标模式对齐（与内核是否运行无关），apply 内部先清理再设置
-    if new_mode == ProxyMode::Local {
-        tracing::info!("switch to local(direct): stopping kernel and clearing system proxy");
-        *state.enabled.lock().await = false;
-        manager.stop().await.map_err(|e| e.to_string())?;
-        if let Ok(proxy) = default_proxy() {
-            let _ = proxy.clear();
-        }
-        *state.warning.lock().await = None;
-    } else if new_mode == ProxyMode::Manual {
-        if let Ok(proxy) = default_proxy() {
-            if let Err(e) = proxy.clear() {
-                tracing::warn!("system proxy clear failed: {e}");
-            }
-        }
-        *state.warning.lock().await = None;
-    } else if let Ok(proxy) = default_proxy() {
-        match proxy.apply(&new_mode, &endpoints) {
-            Ok(()) => {
-                *state.warning.lock().await = None;
-            }
-            Err(e) => {
-                tracing::warn!("system proxy apply failed (degraded to manual): {e}");
-                *state.warning.lock().await =
-                    Some(format!("系统代理设置失败，已降级为本地模式：{e}"));
-            }
-        }
-    }
-    tray::refresh_tray_servers(&app);
-    Ok(())
+    change(&app, &state, |cfg| {
+        cfg.mode = match mode.as_str() {
+            "local" => ProxyMode::Local,
+            "global" => ProxyMode::Global,
+            "manual" => ProxyMode::Manual,
+            "pac" => ProxyMode::Pac,
+            _ => return Err("invalid mode".into()),
+        };
+        Ok(())
+    })
+    .await
 }

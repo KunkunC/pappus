@@ -8,9 +8,13 @@ import ConnectionView from "./views/ConnectionView.vue";
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: "/", redirect: "/servers" },
+    { path: "/", redirect: "/connection" },
     { path: "/servers", component: ServersView },
-    { path: "/subscriptions", component: SubscriptionsView },
+    {
+      path: "/subscriptions",
+      component: SubscriptionsView,
+      props: (route) => ({ add: route.query.add === "1" }),
+    },
     { path: "/logs", component: LogsView },
     { path: "/settings", component: SettingsView },
     { path: "/connection", component: ConnectionView },

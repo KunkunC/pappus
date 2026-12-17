@@ -43,10 +43,10 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 }
 
 pub fn refresh_tray_servers<R: Runtime>(app: &AppHandle<R>) {
-    let Ok(menu) = build_menu(app) else {
-        return;
-    };
     if let Some(tray) = app.tray_by_id("main-tray") {
+        let Ok(menu) = build_menu(app) else {
+            return;
+        };
         let _ = tray.set_menu(Some(menu));
     }
 }
@@ -54,40 +54,84 @@ pub fn refresh_tray_servers<R: Runtime>(app: &AppHandle<R>) {
 fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let cfg = ConfigStore::new(config_path()).load().unwrap_or_default();
 
-    let toggle = CheckMenuItem::with_id(
+    let zh = cfg.i18n != "en";
+    let label = |cn, en| if zh { cn } else { en };
+    let running = app
+        .state::<crate::commands::AppState>()
+        .enabled
+        .try_lock()
+        .map(|v| *v)
+        .unwrap_or(false);
+    let toggle = MenuItem::with_id(
         app,
         "toggle-proxy",
-        "Proxy",
-        true,
-        cfg.mode != ProxyMode::Local,
+        if running {
+            label("关闭代理", "Stop proxy")
+        } else {
+            label("开启代理", "Start proxy")
+        },
+        running || cfg.selected_server.is_some(),
         None::<&str>,
     )?;
-
-    let mode = Submenu::with_id(app, "mode", "Mode", true)?;
-    for (id, label, target) in [
-        ("mode-local", "Local (Direct)", ProxyMode::Local),
-        ("mode-manual", "Manual (Ports)", ProxyMode::Manual),
-        ("mode-global", "Global", ProxyMode::Global),
+    let mode = Submenu::with_id(app, "mode", label("代理模式", "Mode"), true)?;
+    for (id, name, target) in [
+        ("mode-local", label("直连", "Direct"), ProxyMode::Local),
+        (
+            "mode-manual",
+            label("仅本地端口", "Local ports"),
+            ProxyMode::Manual,
+        ),
+        ("mode-global", label("全局", "Global"), ProxyMode::Global),
         ("mode-pac", "PAC", ProxyMode::Pac),
     ] {
-        let item = CheckMenuItem::with_id(app, id, label, true, cfg.mode == target, None::<&str>)?;
-        mode.append(&item)?;
+        mode.append(&CheckMenuItem::with_id(
+            app,
+            id,
+            name,
+            true,
+            cfg.mode == target,
+            None::<&str>,
+        )?)?;
     }
-
-    let servers = Submenu::with_id(app, "servers", "Servers", true)?;
-    for s in &cfg.servers {
-        let item = MenuItem::with_id(
+    let servers = Submenu::with_id(
+        app,
+        "servers",
+        label("节点", "Nodes"),
+        cfg.all_servers().next().is_some(),
+    )?;
+    let append = |parent: &Submenu<R>, s: &pappus_core::config::model::Server| {
+        parent.append(&CheckMenuItem::with_id(
             app,
             format!("select-{}", s.id),
-            s.name.clone(),
+            s.name.replace('&', "&&"),
             true,
+            cfg.selected_server.as_ref() == Some(&s.id),
             None::<&str>,
-        )?;
-        servers.append(&item)?;
+        )?)
+    };
+    for s in &cfg.servers {
+        append(&servers, s)?;
     }
-
-    let open = MenuItem::with_id(app, "open", "Open Pappus", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    for sub in &cfg.subscriptions {
+        let group = Submenu::with_id(
+            app,
+            format!("feed-{}", sub.id),
+            sub.name.replace('&', "&&"),
+            !sub.nodes.is_empty(),
+        )?;
+        for node in &sub.nodes {
+            append(&group, node)?;
+        }
+        servers.append(&group)?;
+    }
+    let open = MenuItem::with_id(
+        app,
+        "open",
+        label("打开 Pappus", "Open Pappus"),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", label("退出", "Quit"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     Menu::with_items(app, &[&toggle, &mode, &servers, &sep, &open, &quit])
 }

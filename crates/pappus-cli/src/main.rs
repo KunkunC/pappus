@@ -9,7 +9,7 @@ use pappus_core::logging::init_logging;
 use pappus_core::qrcode::{decode_qrcode_png, generate_qrcode_png};
 use pappus_core::runtime::{endpoints_from_cfg, ProxyRuntime};
 use pappus_core::server::{add_server, remove_server, update_server};
-use pappus_core::subscription::{fetch_subscription, merge_nodes};
+use pappus_core::subscription::{apply_feed, fetch_feed, subscription_url};
 use pappus_core::system_proxy::{
     default_proxy, detect, gsettings_proxy_pairs, kde_proxy_pairs, macos_active_service,
     macos_clear_commands, macos_set_proxy_commands, Endpoints, NoopProxy, SystemProxy,
@@ -120,6 +120,9 @@ enum ServersCmd {
         json: bool,
     },
     Remove {
+        id: String,
+    },
+    Select {
         id: String,
     },
     Update {
@@ -433,7 +436,7 @@ fn mode_cmd(mode: ProxyMode) -> CliResult {
 
 fn validate_cmd() -> CliResult {
     match load() {
-        Ok((_, cfg)) => ok(json!({ "valid": true, "servers": cfg.servers.len() })),
+        Ok((_, cfg)) => ok(json!({ "valid": true, "servers": cfg.all_servers().count() })),
         Err(e) => fail("config", e.to_string()),
     }
 }
@@ -490,6 +493,7 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
                 reality_short_id: sid,
                 obfs,
                 obfs_password,
+                ..Default::default()
             };
             match add_server(&mut cfg, server) {
                 Ok(s) => {
@@ -504,8 +508,7 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
         ServersCmd::List { json } => {
             let _ = json;
             let servers: Vec<Value> = cfg
-                .servers
-                .iter()
+                .all_servers()
                 .map(|s| {
                     json!({
                         "id": s.id,
@@ -517,6 +520,15 @@ fn servers_cmd(cmd: ServersCmd) -> CliResult {
                 })
                 .collect();
             ok(json!({ "servers": servers }))
+        }
+        ServersCmd::Select { id } => {
+            if let Err(e) = pappus_core::server::select_server(&mut cfg, &id) {
+                return fail("server", e.to_string());
+            }
+            if let Err(e) = store.save(&cfg) {
+                return fail("config", e.to_string());
+            }
+            ok(json!({"selected": id}))
         }
         ServersCmd::Remove { id } => match remove_server(&mut cfg, &id) {
             Ok(()) => {
@@ -655,13 +667,10 @@ fn run_cmd(singbox_bin: Option<PathBuf>) -> CliResult {
     if let Some(path) = gfwlist_path() {
         rt = rt.with_gfwlist(path);
     }
-    let stale = CoreManager::cleanup_stale_kernels();
-    if stale > 0 {
-        eprintln!("removed {stale} stale sing-box process(es)");
-    }
     if let Err(e) = rt.manager.acquire_lock(&lock_path()) {
         return fail("lock", format!("another instance is running: {e}"));
     }
+    rt.manager.cleanup_stale_kernels();
     let (tx, rx) = watch::channel(false);
     let async_rt = tokio::runtime::Runtime::new().unwrap();
     async_rt.block_on(async move {
@@ -782,18 +791,23 @@ fn subscription_cmd(cmd: SubscriptionCmd) -> CliResult {
     };
     match cmd {
         SubscriptionCmd::Add { name, url } => {
+            if let Err(e) = subscription_url(&url) {
+                return fail("subscription", e.to_string());
+            }
             let sub = Subscription {
                 id: Uuid::new_v4().to_string(),
                 name,
                 url,
                 nodes: Vec::new(),
                 updated_at: None,
+                skipped: 0,
+                usage: None,
             };
             cfg.subscriptions.push(sub.clone());
             if let Err(e) = store.save(&cfg) {
                 return fail("config", e.to_string());
             }
-            ok(json!({ "id": sub.id, "name": sub.name, "url": sub.url }))
+            ok(json!({ "id": sub.id, "name": sub.name }))
         }
         SubscriptionCmd::List { json } => {
             let _ = json;
@@ -804,7 +818,6 @@ fn subscription_cmd(cmd: SubscriptionCmd) -> CliResult {
                     json!({
                         "id": s.id,
                         "name": s.name,
-                        "url": s.url,
                         "nodes": s.nodes.len(),
                         "updated_at": s.updated_at,
                     })
@@ -823,19 +836,22 @@ fn subscription_cmd(cmd: SubscriptionCmd) -> CliResult {
                 Ok(rt) => rt,
                 Err(e) => return fail("runtime", e.to_string()),
             };
-            let nodes = match rt.block_on(fetch_subscription(&url, Duration::from_secs(10))) {
+            let feed = match rt.block_on(fetch_feed(&url, Duration::from_secs(10))) {
                 Ok(nodes) => nodes,
                 Err(e) => return fail("subscription", e.to_string()),
             };
-            merge_nodes(&mut cfg.subscriptions[idx], nodes.clone());
+            let count = feed.nodes.len();
+            apply_feed(&mut cfg.subscriptions[idx], feed);
+            cfg.clear_missing_selection();
             if let Err(e) = store.save(&cfg) {
                 return fail("config", e.to_string());
             }
-            ok(json!({ "id": id, "nodes": nodes.len() }))
+            ok(json!({ "id": id, "nodes": count }))
         }
         SubscriptionCmd::Remove { id } => {
             let before = cfg.subscriptions.len();
             cfg.subscriptions.retain(|s| s.id != id);
+            cfg.clear_missing_selection();
             if cfg.subscriptions.len() == before {
                 return fail("subscription", format!("subscription not found: {id}"));
             }
@@ -854,7 +870,7 @@ fn qr_cmd(cmd: QrCmd) -> CliResult {
     };
     match cmd {
         QrCmd::Generate { id, output } => {
-            let server = match cfg.servers.iter().find(|s| s.id == id) {
+            let server = match cfg.all_servers().find(|s| s.id == id) {
                 Some(s) => s,
                 None => return fail("server", format!("server not found: {id}")),
             };

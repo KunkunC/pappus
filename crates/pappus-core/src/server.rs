@@ -47,6 +47,9 @@ pub fn add_server(cfg: &mut AppConfig, mut s: Server) -> Result<Server, ServerEr
     if s.id.is_empty() {
         s.id = Uuid::new_v4().to_string();
     }
+    if cfg.all_servers().any(|n| n.id == s.id) {
+        return Err(ServerError::Invalid("duplicate id".into()));
+    }
     if cfg.selected_server.is_none() {
         cfg.selected_server = Some(s.id.clone());
     }
@@ -79,7 +82,7 @@ pub fn remove_server(cfg: &mut AppConfig, id: &str) -> Result<(), ServerError> {
 }
 
 pub fn select_server(cfg: &mut AppConfig, id: &str) -> Result<(), ServerError> {
-    if !cfg.servers.iter().any(|x| x.id == id) {
+    if !cfg.all_servers().any(|x| x.id == id) {
         return Err(ServerError::NotFound(id.to_string()));
     }
     cfg.selected_server = Some(id.to_string());
@@ -89,7 +92,7 @@ pub fn select_server(cfg: &mut AppConfig, id: &str) -> Result<(), ServerError> {
 pub fn selected_server(cfg: &AppConfig) -> Option<&Server> {
     cfg.selected_server
         .as_ref()
-        .and_then(|id| cfg.servers.iter().find(|s| &s.id == id))
+        .and_then(|id| cfg.all_servers().find(|s| &s.id == id))
 }
 
 #[derive(Debug, Error)]

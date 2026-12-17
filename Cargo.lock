@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "pappus-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -1496,9 +1496,10 @@ dependencies = [
 
 [[package]]
 name = "pappus-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
+ "flate2",
  "fs2",
  "image",
  "percent-encoding",
@@ -1507,6 +1508,7 @@ dependencies = [
  "rxing",
  "serde",
  "serde_json",
+ "serde_yaml_ng",
  "tempfile",
  "thiserror 2.0.12",
  "time",
@@ -1519,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "pappus-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pappus-core",
  "serde_json",
@@ -2226,6 +2228,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_yaml_ng"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b4db627b98b36d4203a7b458cf3573730f2bb591b28871d916dfa9efabfd41f"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "ryu",
+ "serde",
+ "unsafe-libyaml",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2742,6 +2757,12 @@ name = "unicode-segmentation"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+
+[[package]]
+name = "unsafe-libyaml"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
 name = "untrusted"

@@ -125,16 +125,12 @@ pub async fn build_report(
         },
     };
 
-    let server = cfg
-        .servers
-        .iter()
-        .find(|s| Some(&s.id) == cfg.selected_server.as_ref())
-        .map(|s| ServerSummary {
-            name: s.name.clone(),
-            host: s.host.clone(),
-            port: s.port,
-            latency_ms: None,
-        });
+    let server = crate::server::selected_server(cfg).map(|s| ServerSummary {
+        name: s.name.clone(),
+        host: s.host.clone(),
+        port: s.port,
+        latency_ms: None,
+    });
 
     let traffic = fetch_traffic(clash_api_port(cfg.proxy.mixed_port, cfg.proxy.pac_port))
         .await
@@ -151,7 +147,7 @@ pub async fn build_report(
             mixed_port: cfg.proxy.mixed_port,
             pac_port: cfg.proxy.pac_port,
             selected_server: cfg.selected_server.clone(),
-            servers_count: cfg.servers.len(),
+            servers_count: cfg.all_servers().count(),
             subscriptions_count: cfg.subscriptions.len(),
         },
         kernel,

@@ -117,7 +117,7 @@ async fn call_tool(name: &str, params: &Value, allow_write: bool) -> Result<Valu
             Ok(json!({ "up": t.up, "down": t.down }))
         }
         "list_servers" => Ok(json!({
-            "servers": cfg.servers.iter().map(|s| json!({
+            "servers": cfg.all_servers().map(|s| json!({
                 "id": s.id, "type": s.type_, "name": s.name, "host": s.host, "port": s.port
             })).collect::<Vec<_>>()
         })),
@@ -127,8 +127,7 @@ async fn call_tool(name: &str, params: &Value, allow_write: bool) -> Result<Valu
                 .unwrap_or("")
                 .to_string();
             let server = cfg
-                .servers
-                .iter()
+                .all_servers()
                 .find(|s| s.id == id)
                 .ok_or_else(|| format!("server not found: {id}"))?;
             match test_latency(&server.host, server.port, Duration::from_secs(3)).await {
@@ -251,7 +250,7 @@ async fn handle_request(req: Value, allow_write: bool) -> Value {
             "result": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": "pappus", "version": "0.1.0" }
+                "serverInfo": { "name": "pappus", "version": env!("CARGO_PKG_VERSION") }
             }
         }),
         "tools/list" => json!({

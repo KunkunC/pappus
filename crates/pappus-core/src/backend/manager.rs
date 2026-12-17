@@ -27,6 +27,8 @@ pub enum ProcessError {
 
 pub struct CoreManager {
     child: Option<Child>,
+    runtime_dir: Option<PathBuf>,
+    runtime_config: Option<tempfile::NamedTempFile>,
     lock: Option<File>,
     last_exit: Option<i32>,
     restarts: Vec<Instant>,
@@ -38,6 +40,8 @@ impl CoreManager {
     pub fn new() -> Self {
         Self {
             child: None,
+            runtime_dir: None,
+            runtime_config: None,
             lock: None,
             last_exit: None,
             restarts: Vec::new(),
@@ -64,6 +68,9 @@ impl CoreManager {
     }
 
     pub fn acquire_lock(&mut self, lock_path: &Path) -> Result<(), ProcessError> {
+        if let Some(parent) = lock_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -72,6 +79,7 @@ impl CoreManager {
             .open(lock_path)?;
         file.try_lock_exclusive()
             .map_err(|_| ProcessError::LockHeld)?;
+        self.runtime_dir = lock_path.parent().map(Path::to_path_buf);
         self.lock = Some(file);
         Ok(())
     }
@@ -80,55 +88,108 @@ impl CoreManager {
         self.child.is_some()
     }
 
-    fn temp_config_path() -> PathBuf {
-        std::env::temp_dir().join("pappus-singbox.json")
+    // Only reclaim a child recorded by the owner of THIS config directory.
+    // Never search or kill other Pappus instances by a shared filename.
+    pub fn cleanup_stale_kernels(&self) -> usize {
+        let Some(dir) = &self.runtime_dir else {
+            return 0;
+        };
+        let Ok(pid) = std::fs::read_to_string(dir.join("kernel.pid")) else {
+            return 0;
+        };
+        let Some((pid, file)) = pid.split_once(' ') else {
+            return 0;
+        };
+        if pid.parse::<u32>().ok().is_none_or(|v| v < 2)
+            || !file.starts_with("pappus-")
+            || file.contains('/')
+        {
+            return 0;
+        }
+        let cfg = dir.join(file);
+        let Ok(out) = StdCommand::new("ps")
+            .args(["-ww", "-p", pid, "-o", "command="])
+            .output()
+        else {
+            return 0;
+        };
+        if String::from_utf8_lossy(&out.stdout)
+            .trim_end()
+            .ends_with(&format!(" run -c {}", cfg.display()))
+            && StdCommand::new("kill")
+                .args(["-TERM", pid])
+                .status()
+                .is_ok_and(|s| s.success())
+        {
+            let _ = std::fs::remove_file(cfg);
+            return 1;
+        }
+        0
     }
 
-    /// 清理上次异常退出残留的 sing-box 进程（以我们的临时配置路径为标识）。
-    /// 返回清理的进程数。崩溃/强退后端口仍被占用时，启动阶段调用可自愈。
-    pub fn cleanup_stale_kernels() -> usize {
-        let full = Self::temp_config_path().to_string_lossy().into_owned();
-        let patterns = [full, "pappus-singbox.json".to_string()];
-        let mut pids = Vec::new();
-        for pat in &patterns {
-            if let Ok(out) = StdCommand::new("pgrep").args(["-f", pat]).output() {
-                let text = String::from_utf8_lossy(&out.stdout);
-                pids.extend(text.split_whitespace().map(|s| s.to_string()));
+    /// Startup succeeds only once the new process has opened its mixed port.
+    pub async fn start_ready(&mut self, bin: &Path, config: &Value) -> Result<(), ProcessError> {
+        let host = config["inbounds"][0]["listen"]
+            .as_str()
+            .unwrap_or("127.0.0.1");
+        let port = config["inbounds"][0]["listen_port"]
+            .as_u64()
+            .unwrap_or_default() as u16;
+        let host = match host {
+            "0.0.0.0" => "127.0.0.1",
+            "::" => "::1",
+            other => other,
+        };
+        self.start(bin, config).await?;
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            if let Some(code) = self.try_reap().await {
+                return Err(ProcessError::ChildExited(code));
             }
-        }
-        pids.sort();
-        pids.dedup();
-        let mut killed = 0;
-        for pid in &pids {
-            if let Ok(status) = StdCommand::new("kill").args(["-9", pid]).status() {
-                if status.success() {
-                    killed += 1;
+            if tokio::net::TcpStream::connect((host, port)).await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(60)).await;
+                if let Some(code) = self.try_reap().await {
+                    return Err(ProcessError::ChildExited(code));
                 }
+                self.last_exit = None;
+                return Ok(());
             }
         }
-        if killed > 0 {
-            tracing::info!(killed, "cleaned up stale sing-box processes");
-        }
-        killed
+        self.stop().await?;
+        Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "mixed port not ready").into())
     }
 
     pub async fn start(&mut self, bin: &Path, config: &Value) -> Result<(), ProcessError> {
         if self.child.is_some() {
             return Err(ProcessError::AlreadyRunning);
         }
-        let cfg_path = Self::temp_config_path();
-        std::fs::write(&cfg_path, serde_json::to_vec(config)?)?;
+        let dir = self.runtime_dir.clone().unwrap_or_else(std::env::temp_dir);
+        let cfg_file = tempfile::Builder::new()
+            .prefix("pappus-")
+            .suffix(".json")
+            .tempfile_in(&dir)?;
+        serde_json::to_writer(&cfg_file, config)?;
+        let cfg_path = cfg_file.path();
         tracing::info!(bin = %bin.display(), "starting sing-box");
         let mut child = Command::new(bin)
             .arg("run")
             .arg("-c")
-            .arg(&cfg_path)
+            .arg(cfg_path)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()?;
         spawn_output_reader(child.stderr.take(), "sing-box");
         let _ = child.stdout.take();
+        if let (Some(dir), Some(pid), Some(name)) =
+            (&self.runtime_dir, child.id(), cfg_path.file_name())
+        {
+            std::fs::write(
+                dir.join("kernel.pid"),
+                format!("{pid} {}", name.to_string_lossy()),
+            )?;
+        }
+        self.runtime_config = Some(cfg_file);
         self.child = Some(child);
         Ok(())
     }
@@ -138,6 +199,10 @@ impl CoreManager {
             tracing::info!("stopping sing-box");
             let _ = child.kill().await;
             let _ = child.wait().await;
+        }
+        self.runtime_config = None;
+        if let Some(dir) = &self.runtime_dir {
+            let _ = std::fs::remove_file(dir.join("kernel.pid"));
         }
         Ok(())
     }
@@ -345,28 +410,18 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_stale_kernels_kills_marked_processes() {
-        let _guard = PROCESS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        // 启动一个带标记的假进程，验证启动自愈逻辑能回收残留内核
-        let Ok(mut child) = StdCommand::new("bash")
-            .args(["-c", "exec -a pappus-singbox.json sleep 60"])
-            .spawn()
-        else {
-            return;
-        };
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let can_list = StdCommand::new("pgrep")
-            .args(["-f", "pappus-singbox.json"])
-            .output()
-            .map(|o| !o.stdout.is_empty())
-            .unwrap_or(false);
-        if !can_list {
-            let _ = child.kill();
-            eprintln!("skipped: pgrep unavailable in sandbox");
-            return;
-        }
-        let killed = CoreManager::cleanup_stale_kernels();
-        assert!(killed >= 1, "expected to kill at least one stale process");
+    fn stale_cleanup_is_scoped_to_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = CoreManager::new();
+        manager
+            .acquire_lock(&dir.path().join("pappus.lock"))
+            .unwrap();
+        std::fs::write(
+            dir.path().join("kernel.pid"),
+            format!("{} pappus-wrong.json", std::process::id()),
+        )
+        .unwrap();
+        assert_eq!(manager.cleanup_stale_kernels(), 0);
     }
 
     #[tokio::test]

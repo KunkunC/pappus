@@ -1,84 +1,149 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { ref, reactive, inject } from "vue";
+import { routerKey } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useAppStore } from "../stores/app";
-import SubItem from "../components/SubItem.vue";
+import { explain } from "../format";
+import type { Server, Subscription } from "../api";
 import AddSubscriptionModal from "../components/AddSubscriptionModal.vue";
-
-const store = useAppStore();
+import Confirm from "../components/Confirm.vue";
+import Icon from "../components/Icon.vue";
+import QrModal from "../components/QrModal.vue";
+import SubItem from "../components/SubItem.vue";
 const { t } = useI18n();
-const showModal = ref(false);
-const refreshError = ref("");
-
-onMounted(() => store.loadSubscriptions());
-
-async function onSave(payload: { name: string; url: string }) {
-  await store.addSubscription(payload.name, payload.url);
-  showModal.value = false;
-}
-
-async function onRefresh(id: string) {
-  refreshError.value = "";
+const store = useAppStore();
+const props = defineProps<{ add?: boolean }>();
+const router = inject(routerKey, undefined);
+const open = ref(!!props.add);
+if (open.value) router?.replace("/subscriptions");
+const editing = ref<Subscription | null>(null);
+const busy = ref(false),
+  error = ref("");
+const removing = ref<Subscription | null>(null),
+  qr = ref<Server | null>(null);
+const refreshing = reactive<Record<string, boolean>>({});
+const messages = reactive<Record<string, string>>({});
+async function add({ name, url }: { name: string; url: string }) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = "";
   try {
-    await store.refreshSubscription(id);
-  } catch {
-    refreshError.value = t("subscriptions.refreshFailed");
+    if (editing.value) {
+      await store.editSubscription(editing.value.id, name, url);
+      messages[editing.value.id] = t("ui.updated");
+    } else {
+      const source = await store.addSubscription(name, url);
+      router?.push({ path: "/servers", query: { source } });
+    }
+    open.value = false;
+  } catch (e) {
+    error.value = explain(e);
+  } finally {
+    busy.value = false;
   }
 }
-
-async function onRemove(id: string) {
-  await store.removeSubscription(id);
+async function refresh(id: string) {
+  refreshing[id] = true;
+  messages[id] = "";
+  try {
+    await store.refreshSubscription(id);
+    messages[id] = t("ui.updated");
+  } catch (e) {
+    messages[id] = t("subscriptions.refreshFailed") + " · " + explain(e);
+  } finally {
+    refreshing[id] = false;
+  }
+}
+async function remove() {
+  if (!removing.value) return;
+  busy.value = true;
+  try {
+    await store.removeSubscription(removing.value.id);
+    removing.value = null;
+  } catch (e) {
+    error.value = explain(e);
+  } finally {
+    busy.value = false;
+  }
 }
 </script>
-
 <template>
   <div class="page">
-    <div class="page-head">
-      <h2>{{ t("subscriptions.title") }}</h2>
-      <button class="btn primary" @click="showModal = true">{{ t("subscriptions.add") }}</button>
+    <div class="page-head" data-tauri-drag-region>
+      <h1 data-tauri-drag-region>{{ t("subscriptions.title") }}</h1>
+      <button
+        class="primary"
+        @click="
+          error = '';
+          editing = null;
+          open = true;
+        "
+      >
+        <Icon name="plus" />{{ t("subscriptions.add") }}
+      </button>
     </div>
-    <p v-if="store.subscriptions.length === 0" class="empty">{{ t("subscriptions.empty") }}</p>
-    <p v-if="refreshError" class="error">{{ refreshError }}</p>
-    <ul class="subs">
-      <SubItem
-        v-for="s in store.subscriptions"
-        :key="s.id"
-        :subscription="s"
-        @refresh="onRefresh"
-        @remove="onRemove"
-      />
-    </ul>
-    <AddSubscriptionModal :open="showModal" @save="onSave" @close="showModal = false" />
+    <div class="scroll stack">
+      <div v-if="!store.subscriptions.length && !store.loading" class="glass empty">
+        <div class="tile"><Icon name="subscriptions" :size="29" /></div>
+        <h2>{{ t("subscriptions.empty") }}</h2>
+        <p>{{ t("ui.formats") }}</p>
+        <button
+          @click="
+            error = '';
+            editing = null;
+            open = true;
+          "
+        >
+          <Icon name="link" />{{ t("ui.import") }}
+        </button>
+      </div>
+      <ul v-else class="stack">
+        <SubItem
+          v-for="sub in [...store.subscriptions].reverse()"
+          :key="sub.id"
+          :subscription="sub"
+          :message="messages[sub.id]"
+          :refreshing="refreshing[sub.id]"
+          @refresh="refresh"
+          @edit="
+            error = '';
+            editing = sub;
+            open = true;
+          "
+          @remove="
+            error = '';
+            removing = sub;
+          "
+          @qr="qr = $event"
+        />
+      </ul>
+      <button class="text subtle" @click="$router.push('/settings')">
+        <Icon name="clock" :size="15" />{{
+          store.settings?.subscriptionsAutoRefreshHours
+            ? t("ui.every", { n: store.settings.subscriptionsAutoRefreshHours })
+            : t("ui.autoOff")
+        }}<Icon name="chevron" :size="14" />
+      </button>
+    </div>
+    <AddSubscriptionModal
+      v-if="open"
+      open
+      :editing="editing"
+      :busy="busy"
+      :error="error"
+      @close="open = false"
+      @save="add"
+    />
+    <Confirm
+      v-if="removing"
+      :title="t('ui.deleteSub')"
+      :message="t('ui.deleteSubHint', { name: removing.name, n: removing.nodes.length })"
+      :action="t('subscriptions.delete')"
+      :busy="busy"
+      :error="error"
+      @close="removing = null"
+      @confirm="remove"
+    />
+    <QrModal v-if="qr" open :server="qr" @close="qr = null" />
   </div>
 </template>
-
-<style scoped>
-.page { display: flex; flex-direction: column; gap: 14px; }
-.page-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.page-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
-.btn {
-  padding: 7px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  transition: background var(--transition), color var(--transition);
-}
-.btn:hover { background: var(--accent-soft); color: var(--accent); }
-.btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
-.btn.primary:hover { filter: brightness(1.08); color: #fff; }
-.subs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.empty { color: var(--text-secondary); }
-.error { color: #ff453a; font-size: 13px; }
-</style>

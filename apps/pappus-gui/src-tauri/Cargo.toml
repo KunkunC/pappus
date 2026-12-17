@@ -1,6 +1,6 @@
 [package]
 name = "pappus-gui"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.87"
 
@@ -16,3 +16,7 @@ tracing = "0.1"
 pappus-core = { path = "../../../crates/pappus-core" }
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"

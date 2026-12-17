@@ -40,9 +40,15 @@ jobs:
       - name: Frontend deps
         working-directory: apps/pappus-gui
         run: npm install
+      - name: Frontend tests
+        working-directory: apps/pappus-gui
+        run: npm test
       - name: Build bundles
         working-directory: apps/pappus-gui
         run: npx tauri build --bundles ${{ matrix.bundle }}
+      - name: Subscription and forwarding smoke test
+        working-directory: apps/pappus-gui/src-tauri
+        run: cargo test --locked
       - uses: actions/upload-artifact@v4
         with:
           name: pappus-${{ matrix.os }}

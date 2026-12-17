@@ -1,16 +1,30 @@
 import { defineStore } from "pinia";
-import { api, type AppState, type Server, type Settings, type Subscription } from "../api";
+import { api, type AppState, type Server, type Settings } from "../api";
 import { i18n } from "../i18n";
 import { applyTheme } from "../theme";
+import { explain } from "../format";
 
 interface AppStoreState extends AppState {
   logs: string[];
   loading: boolean;
+  busy: boolean;
   error: string | null;
   speeds: { up: number; down: number };
-  trafficPrev: { up: number; down: number; ts: number } | null;
+  history: { up: number; down: number }[];
+  polling: boolean;
   settings: Settings | null;
   latencyById: Record<string, number | "…" | "timeout">;
+}
+
+function appearance(settings: Settings) {
+  applyTheme(settings.theme);
+  i18n.global.locale.value = settings.language === "en" ? "en" : "zh-CN";
+  try {
+    localStorage.setItem("pappus-locale", settings.language);
+    localStorage.setItem("pappus-theme", settings.theme);
+  } catch {
+    /* session-only preferences */
+  }
 }
 
 export const useAppStore = defineStore("app", {
@@ -26,93 +40,125 @@ export const useAppStore = defineStore("app", {
     warning: null,
     logs: [],
     loading: false,
+    busy: false,
     error: null,
     speeds: { up: 0, down: 0 },
-    trafficPrev: null,
+    history: [],
+    polling: false,
     settings: null,
     latencyById: {},
   }),
+  getters: {
+    groups: (state) => [
+      { id: "manual", name: i18n.global.t("ui.manualGroup"), nodes: state.servers },
+      ...state.subscriptions.map(({ id, name, nodes }) => ({ id, name, nodes })),
+    ],
+    count(): number {
+      return this.groups.reduce((n, g) => n + g.nodes.length, 0);
+    },
+    current(): Server | undefined {
+      for (const group of this.groups) {
+        const current = group.nodes.find((n) => n.id === this.selected_server);
+        if (current) return current;
+      }
+    },
+  },
   actions: {
     async load() {
       this.loading = true;
       try {
         const state = await api.getState();
+        if (!state) return;
+        if (state.selected_server !== this.selected_server || !state.proxy_enabled) {
+          this.history = [];
+          this.speeds = { up: 0, down: 0 };
+        }
         Object.assign(this, state);
+        if (this.settings) this.settings.mode = state.mode as Settings["mode"];
+        this.error = null;
+      } catch (e) {
+        this.error = explain(e);
       } finally {
         this.loading = false;
       }
     },
-    async loadSubscriptions() {
-      try {
-        this.subscriptions = await api.getSubscriptions();
-      } catch {
-        // Tauri unavailable (tests): keep current subscriptions.
-      }
-    },
     async addSubscription(name: string, url: string) {
-      const saved = await api.addSubscription(name, url);
-      this.subscriptions.push(saved);
+      const sub = await api.addSubscription(name, url);
+      await this.load();
+      return sub.id;
+    },
+    async editSubscription(id: string, name: string, url: string) {
+      await api.editSubscription(id, name, url);
+      await this.load();
+      this.latencyById = {};
     },
     async refreshSubscription(id: string) {
       await api.refreshSubscription(id);
-      await this.loadSubscriptions();
+      await this.load();
+      this.latencyById = {};
     },
     async removeSubscription(id: string) {
       await api.removeSubscription(id);
-      this.subscriptions = this.subscriptions.filter((s) => s.id !== id);
+      await this.load();
     },
     async addServer(server: Server) {
-      const saved = await api.addServer(server);
-      this.servers.push(saved);
-      if (!this.selected_server) this.selected_server = saved.id;
+      await api.addServer(server);
+      await this.load();
     },
     async updateServer(server: Server) {
       await api.updateServer(server);
-      const idx = this.servers.findIndex((s) => s.id === server.id);
-      if (idx >= 0) this.servers[idx] = server;
+      delete this.latencyById[server.id];
+      await this.load();
     },
     async removeServer(id: string) {
       await api.removeServer(id);
-      this.servers = this.servers.filter((s) => s.id !== id);
-      if (this.selected_server === id) this.selected_server = null;
+      await this.load();
     },
-    async selectServer(id: string) {
-      await api.selectServer(id);
-      this.selected_server = id;
-    },
-    async testLatency(id: string) {
-      return api.testLatency(id);
-    },
-    async toggleProxy(enabled: boolean, bin?: string | null) {
-      this.error = null;
-      this.trafficPrev = null;
-      this.speeds = { up: 0, down: 0 };
+    async control(action: () => Promise<unknown>) {
+      if (this.busy) return;
+      this.busy = true;
       try {
-        await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
-        this.proxy_enabled = enabled;
-        this.backend_status = enabled ? "running" : "stopped";
+        await action();
+        await this.load();
       } catch (e) {
-        this.error = String(e);
-        throw e;
+        await this.load();
+        this.error = explain(e);
       } finally {
-        await this.refreshLogs();
+        this.busy = false;
       }
     },
+    async selectServer(id: string) {
+      await this.control(() => api.selectServer(id));
+    },
+    async testLatency(id: string) {
+      if (this.latencyById[id] === "…") return;
+      this.latencyById[id] = "…";
+      try {
+        this.latencyById[id] = await api.testLatency(id);
+      } catch {
+        this.latencyById[id] = "timeout";
+      }
+    },
+    async toggleProxy(enabled: boolean, bin?: string | null) {
+      await this.control(async () => {
+        if (enabled && this.mode === "local") await api.setMode("manual");
+        await api.setProxyEnabled(enabled, bin ?? this.singbox_bin);
+      });
+    },
     async pollTraffic() {
+      if (this.polling || !this.proxy_enabled) return;
+      this.polling = true;
+      const id = this.selected_server;
       try {
         const [up, down] = await api.getTraffic();
-        const now = Date.now();
-        const prev = this.trafficPrev;
-        if (prev) {
-          const dt = Math.max((now - prev.ts) / 1000, 0.1);
-          this.speeds = {
-            up: Math.max(0, (up - prev.up) / dt),
-            down: Math.max(0, (down - prev.down) / dt),
-          };
-        }
-        this.trafficPrev = { up, down, ts: now };
+        if (!this.proxy_enabled || id !== this.selected_server) return;
+        this.speeds = { up, down };
+        this.history.push({ up, down });
+        if (this.history.length > 60) this.history.shift();
       } catch {
         this.speeds = { up: 0, down: 0 };
+      } finally {
+        this.polling = false;
       }
     },
     async refreshLogs() {
@@ -122,41 +168,25 @@ export const useAppStore = defineStore("app", {
       await api.clearLogs();
       this.logs = [];
     },
-    async setLocale(locale: string) {
-      await api.setLocale(locale);
-      try {
-        localStorage.setItem("pappus-locale", locale);
-      } catch {
-        // localStorage unavailable: keep in-memory switch only.
-      }
-      i18n.global.locale.value = locale as "zh-CN" | "en";
-    },
     async loadSettings() {
       try {
-        this.settings = await api.getSettings();
-        applyTheme(this.settings.theme);
-      } catch {
-        // Tauri unavailable (tests): keep current settings.
+        const settings = await api.getSettings();
+        if (settings?.theme) {
+          this.settings = settings;
+          appearance(settings);
+        }
+      } catch (e) {
+        this.error = explain(e);
       }
     },
     async saveSettings(settings: Settings) {
       await api.updateSettings(settings);
       this.settings = settings;
-      applyTheme(settings.theme);
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem("pappus-theme", settings.theme);
-      }
-      if (settings.mode !== this.mode) {
-        await this.setMode(settings.mode);
-      }
-      if (settings.language !== (i18n.global.locale.value as string)) {
-        await this.setLocale(settings.language);
-      }
+      appearance(settings);
+      await this.load();
     },
     async setMode(mode: string) {
-      await api.setMode(mode);
-      this.mode = mode;
-      await this.load();
+      if (mode !== this.mode) await this.control(() => api.setMode(mode));
     },
   },
 });

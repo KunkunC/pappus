@@ -88,6 +88,10 @@ pub struct Server {
     pub obfs: Option<String>,
     #[serde(default)]
     pub obfs_password: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alpn: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +101,17 @@ pub struct Subscription {
     pub url: String,
     pub nodes: Vec<Server>,
     pub updated_at: Option<String>,
+    #[serde(default)]
+    pub skipped: usize,
+    #[serde(default)]
+    pub usage: Option<Usage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub used: u64,
+    pub total: Option<u64>,
+    pub expire: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +189,20 @@ impl Default for AppConfig {
             subscriptions_auto_refresh_hours: default_auto_refresh_hours(),
             singbox_bin: None,
             i18n: "zh-CN".to_string(),
+        }
+    }
+}
+
+impl AppConfig {
+    pub fn all_servers(&self) -> impl Iterator<Item = &Server> {
+        self.servers
+            .iter()
+            .chain(self.subscriptions.iter().flat_map(|s| &s.nodes))
+    }
+
+    pub fn clear_missing_selection(&mut self) {
+        if crate::server::selected_server(self).is_none() {
+            self.selected_server = None;
         }
     }
 }

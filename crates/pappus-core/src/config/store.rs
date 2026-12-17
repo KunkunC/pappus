@@ -27,7 +27,7 @@ impl ConfigStore {
             return Ok(AppConfig::default());
         }
         let raw = fs::read_to_string(&self.path)?;
-        let cfg: AppConfig = match serde_json::from_str(&raw) {
+        let mut cfg: AppConfig = match serde_json::from_str(&raw) {
             Ok(c) => c,
             Err(_) => {
                 let backup = self.path.with_extension("json.bak");
@@ -35,6 +35,18 @@ impl ConfigStore {
                 AppConfig::default()
             }
         };
+        // Old clients stored imported links with an empty id. Keep reads deterministic
+        // until the next save, including when the same endpoint is in two feeds.
+        for sub in &mut cfg.subscriptions {
+            for (index, node) in sub.nodes.iter_mut().enumerate() {
+                if node.id.is_empty() {
+                    node.id = format!("{}-{index}", sub.id);
+                }
+                if node.name.trim().is_empty() {
+                    node.name = node.host.clone();
+                }
+            }
+        }
         validate(&cfg)?;
         Ok(cfg)
     }
@@ -44,14 +56,23 @@ impl ConfigStore {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
-        let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(cfg)?)?;
-        fs::rename(&tmp, &self.path)?;
+        // Configuration contains provider tokens and node credentials.
+        use std::io::Write;
+        let mut tmp = tempfile::NamedTempFile::new_in(
+            self.path
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new(".")),
+        )?;
+        tmp.write_all(&serde_json::to_vec_pretty(cfg)?)?;
+        tmp.persist(&self.path).map_err(|e| e.error)?;
         Ok(())
     }
 }
 
 pub fn validate(cfg: &AppConfig) -> Result<(), ConfigError> {
+    if cfg.proxy.mixed_port == 0 || cfg.proxy.pac_port == 0 {
+        return Err(ConfigError::Invalid("port must be 1..65535".into()));
+    }
     if cfg.proxy.mixed_port == cfg.proxy.pac_port {
         return Err(ConfigError::Invalid(
             "mixed_port and pac_port must differ".into(),

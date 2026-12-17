@@ -1,353 +1,362 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, type DiagramState } from "../api";
-
+import { useAppStore } from "../stores/app";
+import { bytes } from "../format";
+import Icon from "../components/Icon.vue";
+import Horizon from "../components/Horizon.vue";
 const { t } = useI18n();
+const store = useAppStore();
 const state = ref<DiagramState | null>(null);
-const speeds = ref({ up: 0, down: 0 });
-let prev = { up: 0, down: 0, ts: 0 };
-let timer: ReturnType<typeof setInterval> | undefined;
-
-function fmtSpeed(bps: number): string {
-  if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + " MB/s";
-  if (bps >= 1024) return (bps / 1024).toFixed(1) + " KB/s";
-  return `${Math.round(bps)} B/s`;
-}
-
-function flowDur(bps: number): string {
-  if (bps >= 1024 * 1024) return "0.8s";
-  if (bps >= 1024) return "1.2s";
-  return "1.8s";
-}
-
-const durUp = computed(() => flowDur(speeds.value.up));
-const durDown = computed(() => flowDur(speeds.value.down));
-const hasUp = computed(() => speeds.value.up > 0);
-const hasDown = computed(() => speeds.value.down > 0);
-
+let timer: ReturnType<typeof setInterval>,
+  revision = 0;
 async function refresh() {
+  const seq = ++revision;
   try {
-    const s = await api.getDiagramState();
-    const now = Date.now();
-    if (prev.ts) {
-      const dt = Math.max((now - prev.ts) / 1000, 0.1);
-      speeds.value = {
-        up: Math.max(0, (s.traffic[0] - prev.up) / dt),
-        down: Math.max(0, (s.traffic[1] - prev.down) / dt),
-      };
-    }
-    prev = { up: s.traffic[0], down: s.traffic[1], ts: now };
-    state.value = s;
+    const next = await api.getDiagramState();
+    if (seq === revision) state.value = next;
   } catch {
-    /* 轮询失败忽略 */
+    if (seq === revision) state.value = null;
   }
 }
-
 onMounted(() => {
   refresh();
-  timer = setInterval(refresh, 3000);
+  timer = setInterval(refresh, 6000);
 });
-onUnmounted(() => {
-  if (timer) clearInterval(timer);
+onUnmounted(() => clearInterval(timer));
+watch(
+  () => [store.selected_server, store.mode, store.proxy_enabled],
+  () => {
+    state.value = null;
+    refresh();
+  },
+);
+const endpoint = computed(() =>
+  store.settings ? store.settings.listen + ":" + store.settings.mixedPort : "—",
+);
+const routeStatus = computed(() => {
+  if (!store.proxy_enabled || store.mode === "manual") return endpoint.value;
+  const status = state.value?.systemProxyConsistent;
+  return status == null ? "—" : t(status ? "connection.consistent" : "connection.inconsistent");
+});
+const lines = computed(() => {
+  const history = store.history;
+  const max = Math.max(1024, ...history.flatMap((p) => [p.up, p.down]));
+  return (["down", "up"] as const).map((key) => {
+    const points = Array.from({ length: 60 }, (_, i) => [
+      i * 10,
+      62 - (58 * (history[i + history.length - 60]?.[key] ?? 0)) / max,
+    ]);
+    return { key, d: "M" + points.map(([x, y]) => x + "," + y).join(" L") };
+  });
 });
 </script>
-
 <template>
   <div class="page">
-    <div class="page-head">
-      <h2>{{ t("connection.title") }}</h2>
-      <div class="traffic">
-        <span class="t-up">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m5 15 7-7 7 7" />
-          </svg>
-          {{ t("status.upload") }} {{ fmtSpeed(speeds.up) }}
-        </span>
-        <span class="t-down">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m5 9 7 7 7-7" />
-          </svg>
-          {{ t("status.download") }} {{ fmtSpeed(speeds.down) }}
-        </span>
-      </div>
+    <div class="page-head" data-tauri-drag-region>
+      <h1 data-tauri-drag-region>{{ t("connection.title") }}</h1>
+      <RouterLink class="btn" :to="store.count ? '/servers' : '/subscriptions?add=1'"
+        ><Icon :name="store.count ? 'swap' : 'plus'" />{{
+          t(store.count ? "ui.switchNode" : "subscriptions.add")
+        }}</RouterLink
+      >
     </div>
-
-    <div class="diagram">
-      <section class="node" :class="state?.proxyEnabled ? 'ok' : 'bad'">
-        <div class="icon-tile">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="12" rx="2" />
-            <path d="M8 20h8M12 16v4" />
-          </svg>
-          <span class="pulse" v-if="state?.proxyEnabled"></span>
+    <div class="scroll stack">
+      <section class="hero glass">
+        <Horizon />
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <i class="dot" :class="{ online: store.proxy_enabled }"></i>{{ t("status.proxy") }} ·
+            {{ t("settings.modes." + store.mode) }}
+          </div>
+          <h2>{{ t(store.busy ? "ui.working" : store.proxy_enabled ? "ui.on" : "ui.off") }}</h2>
+          <RouterLink class="chosen" :to="store.count ? '/servers' : '/subscriptions?add=1'">
+            <Icon :name="store.current ? 'servers' : 'plus'" />
+            <span class="truncate">{{
+              store.current?.name || t(store.count ? "ui.choose" : "ui.begin")
+            }}</span
+            ><Icon name="chevron" :size="14" />
+          </RouterLink>
         </div>
-        <div class="node-body">
-          <h3>{{ t("connection.local") }}</h3>
-          <p class="status">{{ state?.proxyEnabled ? t("status.on") : t("status.off") }}</p>
-          <p class="muted">
-            {{ t("connection.systemProxy") }}:
-            <span class="verdict" :class="state?.systemProxyConsistent === true ? 'yes' : state?.systemProxyConsistent === false ? 'no' : ''">
-              {{ state?.systemProxyConsistent === true ? t("connection.consistent") : state?.systemProxyConsistent === false ? t("connection.inconsistent") : "—" }}
-            </span>
-          </p>
+        <button
+          class="power"
+          :class="{ live: store.proxy_enabled }"
+          :aria-pressed="store.proxy_enabled"
+          :aria-label="
+            t(
+              store.proxy_enabled
+                ? 'ui.stop'
+                : store.current
+                  ? 'ui.start'
+                  : store.count
+                    ? 'ui.choose'
+                    : 'subscriptions.add',
+            )
+          "
+          :title="
+            t(
+              store.proxy_enabled
+                ? 'ui.stop'
+                : store.current
+                  ? 'ui.start'
+                  : store.count
+                    ? 'ui.choose'
+                    : 'subscriptions.add',
+            )
+          "
+          :disabled="store.busy"
+          @click="
+            store.current || store.proxy_enabled
+              ? store.toggleProxy(!store.proxy_enabled)
+              : $router.push(store.count ? '/servers' : '/subscriptions?add=1')
+          "
+        >
+          <Icon name="power" :size="40" />
+        </button>
+      </section>
+      <section class="glass modes">
+        <div>
+          <h3>{{ t("settings.mode") }}</h3>
+          <p class="subtle">{{ t("settings.modeHint." + store.mode) }}</p>
+        </div>
+        <div class="segments" role="group" :aria-label="t('settings.mode')">
+          <button
+            v-for="mode in ['local', 'manual', 'pac', 'global']"
+            :key="mode"
+            :aria-pressed="mode === store.mode"
+            :class="{ active: mode === store.mode }"
+            :disabled="store.busy"
+            @click="store.setMode(mode)"
+          >
+            {{ t("ui." + mode) }}
+          </button>
         </div>
       </section>
-      <div class="flow" :class="hasUp ? 'active to-server' : ''" :style="{ '--dur': durUp }">
-        <span class="flow-label">{{ t("status.upload") }}</span>
-        <span class="fdot" v-for="i in 3" :key="i" :style="{ animationDelay: `${i * 0.45}s` }"></span>
-      </div>
-
-      <section class="node" :class="state?.kernelRunning ? 'ok' : 'bad'">
-        <div class="icon-tile">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
-            <path d="m12 3 8 4.5-8 4.5-8-4.5 8-4.5Z" />
-            <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
-          </svg>
-          <span class="pulse" v-if="state?.kernelRunning"></span>
+      <section class="glass traffic">
+        <div class="between">
+          <div class="readings">
+            <div v-for="{ key } in lines" :key="key" :class="key">
+              <span
+                ><Icon :name="key" :size="14" />{{
+                  t(key === "down" ? "status.download" : "status.upload")
+                }}</span
+              >
+              <b>{{ bytes(store.speeds[key]) }}/s</b>
+            </div>
+          </div>
+          <span class="subtle">{{ t("ui.samples") }}</span>
         </div>
-        <div class="node-body">
-          <h3>{{ t("connection.kernel") }}</h3>
-          <p class="status">{{ state?.kernelRunning ? t("connection.running") : t("connection.stopped") }}</p>
-          <p v-if="state?.kernelLastExit !== null && state?.kernelLastExit !== undefined" class="muted">
-            {{ t("connection.lastExit") }}: {{ state?.kernelLastExit }}
-          </p>
+        <svg class="plot" viewBox="0 0 590 66" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 12H590 M0 37H590 M0 62H590" stroke="var(--edge)" stroke-dasharray="2 4" />
+          <g v-for="{ key, d } in lines" :key="key" :class="key">
+            <path :d="d + ' L590 65H0Z'" fill="currentColor" opacity=".08" />
+            <path
+              :d="d"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              vector-effect="non-scaling-stroke"
+            />
+          </g>
+        </svg>
+      </section>
+      <section class="glass path" :class="{ live: store.proxy_enabled }">
+        <div>
+          <Icon name="computer" :size="22" /><b>{{
+            t(
+              store.proxy_enabled && store.mode !== "manual"
+                ? "connection.systemProxy"
+                : "connection.local",
+            )
+          }}</b
+          ><small class="truncate">{{ routeStatus }}</small>
+        </div>
+        <i></i>
+        <div>
+          <Icon name="box" :size="22" /><b>sing-box</b
+          ><small
+            >{{ t(store.proxy_enabled ? "connection.running" : "connection.stopped")
+            }}<template v-if="state?.kernelLastExit != null">
+              · {{ state.kernelLastExit }}</template
+            ></small
+          >
+        </div>
+        <i></i>
+        <div>
+          <Icon name="servers" :size="22" /><b class="truncate" :title="store.current?.name">{{
+            store.current?.name ?? t("connection.noServer")
+          }}</b>
+          <small class="truncate"
+            >{{ store.current?.type.toUpperCase() || "—"
+            }}<template v-if="state?.server?.latencyMs != null">
+              · {{ state.server.latencyMs }} ms</template
+            ></small
+          >
         </div>
       </section>
-      <div class="flow" :class="hasDown ? 'active to-local' : ''" :style="{ '--dur': durDown }">
-        <span class="flow-label">{{ t("status.download") }}</span>
-        <span class="fdot" v-for="i in 3" :key="i" :style="{ animationDelay: `${i * 0.45}s` }"></span>
-      </div>
-
-      <section class="node" :class="state?.server?.latencyMs ? 'ok' : 'unknown'">
-        <div class="icon-tile">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="6" rx="2" />
-            <rect x="3" y="14" width="18" height="6" rx="2" />
-            <path d="M7 7h.01M7 17h.01" />
-          </svg>
-          <span class="pulse" v-if="state?.server?.latencyMs"></span>
-        </div>
-        <div class="node-body">
-          <h3>{{ t("connection.server") }}</h3>
-          <template v-if="state?.server">
-            <p class="status server-name">{{ state.server.name }}</p>
-            <p class="muted">{{ state.server.host }}:{{ state.server.port }}</p>
-            <span class="latency-pill" :class="state.server.latencyMs ? 'ok' : ''">
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v5l3 3" />
-              </svg>
-              {{ state.server.latencyMs ?? "—" }}ms
-            </span>
-          </template>
-          <p v-else class="muted">{{ t("connection.noServer") }}</p>
-        </div>
-      </section>
+      <RouterLink to="/logs" class="between more subtle"
+        ><span class="truncate">{{ state?.recentErrors?.[0] || t("connection.noErrors") }}</span
+        ><Icon name="chevron" :size="14"
+      /></RouterLink>
     </div>
-
-    <div v-if="state?.recentErrors.length" class="errors">
-      <h4>{{ t("connection.recentErrors") }}</h4>
-      <ul>
-        <li v-for="(e, i) in state.recentErrors" :key="i">{{ e }}</li>
-      </ul>
-    </div>
-    <p v-else class="muted">{{ t("connection.noErrors") }}</p>
   </div>
 </template>
-
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 18px; }
-.page-head {
+.hero {
+  position: relative;
+  overflow: hidden;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
+  padding: 28px 9% 32px 32px;
+  min-height: 192px;
+  border-radius: 24px;
 }
-.page-head h2 { margin: 0; font-size: 24px; font-weight: 600; }
-.traffic { display: flex; gap: 16px; font-size: 14px; color: var(--text-secondary); }
-.traffic span { display: inline-flex; align-items: center; gap: 5px; }
-.t-up { color: #30d158; }
-.t-down { color: var(--accent); }
-.diagram {
+.hero-copy {
+  position: relative;
+  min-width: 0;
+  max-width: 68%;
+}
+.eyebrow,
+.chosen,
+.readings span {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 30px 24px;
-  background: var(--surface);
-  backdrop-filter: blur(var(--blur)) saturate(1.5);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-  position: relative;
-  overflow: hidden;
-  background-image:
-    radial-gradient(ellipse 70% 60% at 15% 20%, var(--accent-soft), transparent 60%),
-    radial-gradient(ellipse 60% 55% at 85% 80%, rgba(88, 86, 214, 0.12), transparent 55%),
-    radial-gradient(rgba(120, 120, 128, 0.14) 1px, transparent 1px);
-  background-size: auto, auto, 18px 18px;
+  gap: 8px;
+  font-weight: 550;
 }
-.diagram::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.08) 48%, transparent 60%);
+.eyebrow {
+  color: var(--muted);
+  font-size: 13px;
 }
-.node {
-  flex: 1;
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 18px;
-  border-radius: var(--radius-md);
-  background: var(--bg-accent);
-  border: 1px solid var(--border);
-  transition: border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
-  animation: node-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+.hero h2 {
+  font-size: 34px;
+  letter-spacing: -1px;
+  line-height: 1.3;
+  margin: 7px 0 16px;
 }
-.node:nth-child(1) { animation-delay: 0.05s; }
-.node:nth-child(3) { animation-delay: 0.15s; }
-.node:nth-child(5) { animation-delay: 0.25s; }
-.node:hover { transform: translateY(-2px); }
-.icon-tile {
-  position: relative;
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  display: grid;
-  place-items: center;
-  color: #98989d;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  transition: color 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-}
-.node-body { min-width: 0; flex: 1; }
-.node h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
-.node p { margin: 2px 0; font-size: 14px; }
-.node .status { font-weight: 500; }
-.node .muted { color: var(--text-secondary); font-size: 13px; }
-.server-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.node.ok { border-color: rgba(48, 209, 88, 0.45); }
-.node.ok .icon-tile {
-  color: #30d158;
-  border-color: rgba(48, 209, 88, 0.35);
-  box-shadow: 0 0 0 1px rgba(48, 209, 88, 0.12), 0 4px 18px rgba(48, 209, 88, 0.18);
-}
-.node.bad { border-color: rgba(255, 69, 58, 0.45); }
-.node.bad .icon-tile {
-  color: #ff453a;
-  border-color: rgba(255, 69, 58, 0.35);
-  box-shadow: 0 0 0 1px rgba(255, 69, 58, 0.12), 0 4px 18px rgba(255, 69, 58, 0.16);
-}
-.pulse {
-  position: absolute;
-  inset: -5px;
-  border-radius: 18px;
-  border: 1.5px solid currentColor;
-  opacity: 0;
-  animation: pulse-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  pointer-events: none;
-}
-.verdict.yes { color: #30d158; }
-.verdict.no { color: #ff453a; }
-.latency-pill {
+.chosen {
   display: inline-flex;
+  max-width: 100%;
+  padding: 7px 11px;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--rim);
+}
+.power {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(150deg, #fffffffa, #fff9);
+  box-shadow:
+    0 0 0 10px #ffffff26,
+    0 0 0 11px #ffffff65,
+    0 10px 22px #2356a435,
+    inset 0 1px 2px white;
+  color: #116ae0;
+  border: 1px solid #fffc;
+  backdrop-filter: blur(12px);
+}
+.power.live {
+  background: linear-gradient(150deg, #29aaff, #0064ea);
+  color: white;
+}
+.power:hover {
+  transform: scale(1.04);
+}
+.modes {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 17px 21px;
+  flex-wrap: wrap;
+}
+.modes > div:first-child {
+  flex: 1 1 200px;
+}
+.modes p {
+  margin-top: 4px;
+}
+.modes button {
+  min-width: 60px;
+}
+.traffic {
+  padding: 18px 21px 12px;
+}
+.readings {
+  display: flex;
+  gap: clamp(24px, 4vw, 44px);
+}
+.readings > div {
+  min-width: 105px;
+}
+.readings span {
+  font-size: 12px;
+  gap: 4px;
+}
+.readings b {
+  display: block;
+  color: var(--ink);
+  font-size: 20px;
+  letter-spacing: -0.55px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.down {
+  color: var(--blue);
+}
+.up {
+  color: var(--green);
+}
+.plot {
+  width: 100%;
+  height: 62px;
+  margin-top: 3px;
+}
+.path {
+  display: grid;
+  grid-template-columns: 1fr 0.52fr 1fr 0.52fr 1fr;
+  align-items: center;
+  padding: 17px;
+}
+.path div {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 4px;
-  margin-top: 6px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  min-width: 0;
 }
-.latency-pill.ok { color: #30d158; border-color: rgba(48, 209, 88, 0.35); }
-.flow {
-  width: 76px;
-  height: 26px;
-  position: relative;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
+.path small,
+.path b {
+  max-width: 100%;
 }
-.flow::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 3px;
-  transform: translateY(-50%);
-  border-radius: 2px;
-  background: var(--border);
-  transition: background 0.3s ease;
+.path svg {
+  color: var(--blue);
+  margin-bottom: 3px;
 }
-.flow.active::before {
-  background: linear-gradient(90deg, transparent, rgba(120, 120, 128, 0.35), transparent);
+.path i {
+  border-top: 2px dotted var(--edge);
 }
-.flow-label {
-  position: absolute;
-  top: -4px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 11px;
-  color: var(--text-secondary);
-  white-space: nowrap;
+.path.live i {
+  border-color: var(--blue);
 }
-.fdot {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 9px;
-  height: 9px;
-  margin-top: -4.5px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px 2px var(--accent-soft);
-  opacity: 0;
-  animation: flow-dot var(--dur, 1.4s) linear infinite;
+.more {
+  padding: 0 8px;
 }
-.flow.to-server .fdot { animation-direction: normal; }
-.flow.to-local .fdot { animation-direction: reverse; }
-.flow.active .fdot { opacity: 1; }
-@keyframes flow-dot {
-  0% { transform: translateX(-12px); opacity: 0; }
-  12% { opacity: 1; }
-  88% { opacity: 1; }
-  100% { transform: translateX(92px); opacity: 0; }
-}
-@keyframes pulse-ring {
-  0% { opacity: 0.7; transform: scale(0.92); }
-  70%, 100% { opacity: 0; transform: scale(1.25); }
-}
-@keyframes node-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.errors {
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: rgba(255, 69, 58, 0.08);
-  border: 1px solid rgba(255, 69, 58, 0.25);
-}
-.errors h4 { margin: 0 0 8px; font-size: 14px; color: #ff453a; }
-.errors ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); }
-.errors li { margin: 3px 0; }
-@media (prefers-reduced-motion: reduce) {
-  .fdot, .pulse, .node { animation: none !important; }
-  .node { transition: none; }
+@media (max-height: 700px) {
+  .hero {
+    min-height: 160px;
+    padding-block: 16px;
+  }
+  .plot {
+    height: 40px;
+  }
+  .path {
+    padding: 12px;
+  }
 }
 </style>

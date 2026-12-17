@@ -20,12 +20,13 @@ pub enum RuntimeError {
 }
 
 pub fn endpoints_from_cfg(cfg: &AppConfig) -> Result<Endpoints, RuntimeError> {
-    let listen: SocketAddr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.mixed_port)
+    let ip = cfg
+        .proxy
+        .listen
         .parse()
         .map_err(|_| RuntimeError::Backend("invalid listen address".into()))?;
-    let pac: SocketAddr = format!("{}:{}", cfg.proxy.listen, cfg.proxy.pac_port)
-        .parse()
-        .map_err(|_| RuntimeError::Backend("invalid pac address".into()))?;
+    let listen = SocketAddr::new(ip, cfg.proxy.mixed_port);
+    let pac = SocketAddr::new(ip, cfg.proxy.pac_port);
     Ok(Endpoints { mixed: listen, pac })
 }
 

@@ -1,5 +1,5 @@
 use crate::config::model::{Server, ServerType};
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use percent_encoding::{percent_decode_str, percent_encode, NON_ALPHANUMERIC};
 use thiserror::Error;
@@ -19,7 +19,7 @@ pub enum ShareLinkError {
 
 pub fn parse_share_link(input: &str) -> Result<Server, ShareLinkError> {
     let input = input.trim();
-    if let Some(rest) = input.strip_prefix("ss://") {
+    let mut server = if let Some(rest) = input.strip_prefix("ss://") {
         parse_ss(rest)
     } else if let Some(rest) = input.strip_prefix("trojan://") {
         parse_trojan(rest)
@@ -27,12 +27,27 @@ pub fn parse_share_link(input: &str) -> Result<Server, ShareLinkError> {
         parse_vless(rest)
     } else if let Some(rest) = input.strip_prefix("vmess://") {
         parse_vmess(rest)
-    } else if let Some(rest) = input.strip_prefix("hysteria2://") {
+    } else if let Some(rest) = input
+        .strip_prefix("hysteria2://")
+        .or_else(|| input.strip_prefix("hy2://"))
+    {
         parse_hysteria2(rest)
     } else {
         let scheme = input.split(':').next().unwrap_or("");
-        Err(ShareLinkError::UnsupportedScheme(scheme.to_string()))
+        Err(ShareLinkError::UnsupportedScheme(
+            scheme.chars().take(16).collect(),
+        ))
+    }?;
+    if server.type_ != ServerType::Vmess {
+        server.name = percent_decode_str(&server.name)
+            .decode_utf8_lossy()
+            .into_owned();
     }
+    server.host = server.host.trim_matches(['[', ']']).to_string();
+    if server.name.trim().is_empty() {
+        server.name = server.host.clone();
+    }
+    Ok(server)
 }
 
 fn parse_vless(rest: &str) -> Result<Server, ShareLinkError> {
@@ -82,6 +97,10 @@ fn parse_vless(rest: &str) -> Result<Server, ShareLinkError> {
         reality_short_id: get("sid"),
         obfs: None,
         obfs_password: None,
+        fingerprint: get("fp"),
+        alpn: get("alpn")
+            .map(|a| a.split(',').map(String::from).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -93,9 +112,28 @@ fn parse_vmess(rest: &str) -> Result<Server, ShareLinkError> {
     if host.is_empty() {
         return Err(ShareLinkError::MissingField("host"));
     }
-    let port: u16 = v["port"].as_str().unwrap_or("0").parse().unwrap_or(0);
+    let number = |key: &str| {
+        v[key]
+            .as_str()
+            .and_then(|s| s.parse::<u16>().ok())
+            .or_else(|| v[key].as_u64().and_then(|n| u16::try_from(n).ok()))
+    };
+    let port = number("port")
+        .filter(|n| *n != 0)
+        .ok_or(ShareLinkError::MissingField("port"))?;
     let tls = v["tls"].as_str().unwrap_or("");
-    let ws_host = v["host"].as_str().map(|s| s.to_string());
+    let ws_host = v["host"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let sni = (tls == "tls").then(|| {
+        v["sni"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or(ws_host.as_deref())
+            .unwrap_or(&host)
+            .to_owned()
+    });
     Ok(Server {
         id: String::new(),
         type_: ServerType::Vmess,
@@ -104,28 +142,32 @@ fn parse_vmess(rest: &str) -> Result<Server, ShareLinkError> {
         port,
         password: String::new(),
         cipher: None,
-        sni: if tls == "tls" { ws_host.clone() } else { None },
+        sni,
         udp: true,
-        insecure: v["allowInsecure"].as_str() == Some("1"),
+        insecure: v["allowInsecure"].as_str() == Some("1")
+            || v["allowInsecure"].as_bool() == Some(true),
         uuid: Some(v["id"].as_str().unwrap_or("").to_string()),
-        alter_id: v["aid"].as_str().and_then(|s| s.parse().ok()),
+        alter_id: number("aid"),
         security: Some(v["scy"].as_str().unwrap_or("auto").to_string()),
         network: Some(v["net"].as_str().unwrap_or("tcp").to_string()),
         ws_path: Some(v["path"].as_str().unwrap_or("").to_string()),
-        ws_host: if tls == "tls" { None } else { ws_host },
-        grpc_service_name: None,
+        ws_host,
+        grpc_service_name: v["path"].as_str().map(String::from),
         flow: None,
         reality_public_key: None,
         reality_short_id: None,
         obfs: None,
         obfs_password: None,
+        ..Default::default()
     })
 }
 
 fn parse_hysteria2(rest: &str) -> Result<Server, ShareLinkError> {
     let url = Url::parse(&format!("hysteria2://{rest}"))
         .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
-    let password = url.username().to_string();
+    let password = percent_decode_str(url.username())
+        .decode_utf8_lossy()
+        .into_owned();
     let host = url
         .host_str()
         .ok_or(ShareLinkError::MissingField("host"))?
@@ -159,6 +201,8 @@ fn decode_userinfo(userinfo: &str) -> Result<String, ShareLinkError> {
     URL_SAFE_NO_PAD
         .decode(userinfo)
         .or_else(|_| STANDARD.decode(userinfo))
+        .or_else(|_| STANDARD_NO_PAD.decode(userinfo))
+        .or_else(|_| URL_SAFE.decode(userinfo))
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .map_err(|_| ShareLinkError::InvalidBase64)
 }
@@ -188,23 +232,33 @@ fn build_ss(decoded: &str, hostport: &str, fragment: &str) -> Result<Server, Sha
 }
 
 fn finish_ss(userinfo: &str, hostport: &str, fragment: &str) -> Result<Server, ShareLinkError> {
-    let decoded = decode_userinfo(userinfo)?;
-    build_ss(&decoded, hostport, fragment)
+    let info = percent_decode_str(userinfo).decode_utf8_lossy();
+    let decoded = if info.contains(':') {
+        info.into_owned()
+    } else {
+        decode_userinfo(&info)?
+    };
+    build_ss(&decoded, hostport.trim_end_matches('/'), fragment)
 }
 
 fn parse_ss(rest: &str) -> Result<Server, ShareLinkError> {
-    match rest.split_once('@') {
+    let (body, fragment) = rest.split_once('#').unwrap_or((rest, ""));
+    let (body, options) = body.split_once('?').unwrap_or((body, ""));
+    if options.contains("plugin=") {
+        return Err(ShareLinkError::UnsupportedScheme("ss plugin".into()));
+    }
+    match body.rsplit_once('@') {
         Some((userinfo, rest2)) => {
-            let (hostport, fragment) = rest2.split_once('#').unwrap_or((rest2, ""));
+            let hostport = rest2;
             finish_ss(userinfo, hostport, fragment)
         }
         None => {
             // legacy: 整个 payload 是 base64("method:password@host:port")
-            let decoded = decode_userinfo(rest)?;
+            let decoded = decode_userinfo(body)?;
             let (userinfo, hostport) = decoded
-                .split_once('@')
+                .rsplit_once('@')
                 .ok_or(ShareLinkError::MissingField("userinfo"))?;
-            build_ss(userinfo, hostport, "")
+            build_ss(userinfo, hostport, fragment)
         }
     }
 }
@@ -229,6 +283,11 @@ fn parse_trojan(rest: &str) -> Result<Server, ShareLinkError> {
         .map(|(_, v)| v.into_owned());
     let name = url.fragment().unwrap_or("").to_string();
     let sni = Some(sni.unwrap_or_else(|| host.clone()));
+    let opt = |key: &str| {
+        url.query_pairs()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+    };
     Ok(Server {
         id: String::new(),
         type_: ServerType::Trojan,
@@ -239,6 +298,11 @@ fn parse_trojan(rest: &str) -> Result<Server, ShareLinkError> {
         cipher: None,
         sni,
         udp: true,
+        network: opt("type"),
+        ws_path: opt("path"),
+        ws_host: opt("host"),
+        grpc_service_name: opt("serviceName"),
+        fingerprint: opt("fp"),
         insecure: url
             .query_pairs()
             .any(|(k, v)| (k == "allowInsecure" || k == "insecure") && v == "1"),
@@ -247,6 +311,11 @@ fn parse_trojan(rest: &str) -> Result<Server, ShareLinkError> {
 }
 
 pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
+    let host = if s.host.contains(':') && !s.host.starts_with('[') {
+        format!("[{}]", s.host)
+    } else {
+        s.host.clone()
+    };
     match s.type_ {
         ServerType::Shadowsocks => {
             let cipher = s
@@ -254,13 +323,29 @@ pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
                 .as_deref()
                 .ok_or(ShareLinkError::MissingField("cipher"))?;
             let userinfo = URL_SAFE_NO_PAD.encode(format!("{cipher}:{}", s.password));
-            Ok(format!("ss://{userinfo}@{}:{}#{}", s.host, s.port, s.name))
+            Ok(format!(
+                "ss://{userinfo}@{}:{}#{}",
+                host,
+                s.port,
+                percent_encode(s.name.as_bytes(), NON_ALPHANUMERIC)
+            ))
         }
         ServerType::Trojan => {
             let encoded = percent_encode(s.password.as_bytes(), NON_ALPHANUMERIC).to_string();
-            let mut url = Url::parse(&format!("trojan://{encoded}@{}:{}", s.host, s.port))
+            let mut url = Url::parse(&format!("trojan://{encoded}@{}:{}", host, s.port))
                 .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
             url.set_fragment(Some(&s.name));
+            for (key, value) in [
+                ("type", &s.network),
+                ("path", &s.ws_path),
+                ("host", &s.ws_host),
+                ("serviceName", &s.grpc_service_name),
+                ("fp", &s.fingerprint),
+            ] {
+                if let Some(v) = value {
+                    url.query_pairs_mut().append_pair(key, v);
+                }
+            }
             if let Some(sni) = &s.sni {
                 url.query_pairs_mut().append_pair("sni", sni);
             }
@@ -273,11 +358,17 @@ pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
             let mut url = Url::parse(&format!(
                 "vless://{}@{}:{}",
                 s.uuid.clone().unwrap_or_default(),
-                s.host,
+                host,
                 s.port
             ))
             .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
             url.set_fragment(Some(&s.name));
+            if let Some(n) = &s.grpc_service_name {
+                url.query_pairs_mut().append_pair("serviceName", n);
+            }
+            if let Some(n) = &s.fingerprint {
+                url.query_pairs_mut().append_pair("fp", n);
+            }
             if let Some(n) = &s.network {
                 url.query_pairs_mut().append_pair("type", n);
             }
@@ -317,7 +408,8 @@ pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
                 "aid": s.alter_id.unwrap_or(0).to_string(),
                 "scy": s.security.clone().unwrap_or_else(|| "auto".into()),
                 "net": s.network.clone().unwrap_or_else(|| "tcp".into()),
-                "path": s.ws_path.clone().unwrap_or_default(),
+                "path": s.ws_path.as_ref().or(s.grpc_service_name.as_ref()).cloned().unwrap_or_default(),
+                "sni": s.sni.clone().unwrap_or_default(),
                 "host": s.ws_host.clone().unwrap_or_default(),
                 "tls": if s.sni.is_some() { "tls" } else { "" },
                 "allowInsecure": s.insecure
@@ -325,9 +417,25 @@ pub fn generate_share_link(s: &Server) -> Result<String, ShareLinkError> {
             Ok(format!("vmess://{}", URL_SAFE_NO_PAD.encode(v.to_string())))
         }
         ServerType::Hysteria2 => {
-            let mut url = Url::parse(&format!("hysteria2://{}@{}:{}", s.password, s.host, s.port))
-                .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
+            let mut url = Url::parse(&format!(
+                "hysteria2://{}@{}:{}",
+                percent_encode(s.password.as_bytes(), NON_ALPHANUMERIC),
+                host,
+                s.port
+            ))
+            .map_err(|e| ShareLinkError::InvalidUrl(e.to_string()))?;
             url.set_fragment(Some(&s.name));
+            for (key, value) in [
+                ("type", &s.network),
+                ("path", &s.ws_path),
+                ("host", &s.ws_host),
+                ("serviceName", &s.grpc_service_name),
+                ("fp", &s.fingerprint),
+            ] {
+                if let Some(v) = value {
+                    url.query_pairs_mut().append_pair(key, v);
+                }
+            }
             if let Some(sni) = &s.sni {
                 url.query_pairs_mut().append_pair("sni", sni);
             }

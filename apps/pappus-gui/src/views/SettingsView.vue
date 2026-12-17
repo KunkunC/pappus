@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { onMounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { explain } from "../format";
+import Icon from "../components/Icon.vue";
 import { useAppStore } from "../stores/app";
 import type { Settings } from "../api";
 
@@ -12,7 +14,7 @@ const saved = ref(false);
 const saveError = ref("");
 
 const form = reactive({
-  mode: "manual" as "global" | "pac" | "manual",
+  mode: "manual" as Settings["mode"],
   mixedPort: 1080,
   pacPort: 8090,
   listen: "127.0.0.1",
@@ -26,7 +28,7 @@ const form = reactive({
 });
 
 onMounted(async () => {
-  await store.loadSettings();
+  if (!store.settings) await store.loadSettings();
   if (store.settings) {
     Object.assign(form, store.settings, {
       customRules: store.settings.customRules.join("\n"),
@@ -34,7 +36,16 @@ onMounted(async () => {
   }
 });
 
+watch(
+  () => store.mode,
+  (mode) => (form.mode = mode as Settings["mode"]),
+);
+watch(form, () => (saved.value = false));
 async function submit() {
+  if (form.mixedPort === form.pacPort) {
+    saveError.value = t("ui.portError");
+    return;
+  }
   const settings: Settings = {
     mode: form.mode,
     mixedPort: Number(form.mixedPort),
@@ -59,7 +70,7 @@ async function submit() {
     saved.value = true;
     setTimeout(() => (saved.value = false), 2000);
   } catch (e) {
-    saveError.value = String(e);
+    saveError.value = explain(e);
   } finally {
     saving.value = false;
   }
@@ -67,179 +78,156 @@ async function submit() {
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-head">
-      <h2>{{ t("settings.title") }}</h2>
+  <form class="page" @submit.prevent="submit">
+    <div class="page-head" data-tauri-drag-region>
+      <h1 data-tauri-drag-region>{{ t("settings.title") }}</h1>
+      <button type="submit" class="primary" :disabled="saving || store.busy">
+        <Icon :name="saving ? 'refresh' : 'check'" :class="{ spin: saving }" />{{
+          t(saved ? "ui.saved" : "servers.save")
+        }}
+      </button>
     </div>
-    <form class="settings-card" @submit.prevent="submit">
-      <section class="group">
-        <label>
-          {{ t("settings.mode") }}
-          <select v-model="form.mode">
-            <option value="local">{{ t("settings.modes.local") }}</option>
-            <option value="manual">{{ t("settings.modes.manual") }}</option>
-            <option value="pac">{{ t("settings.modes.pac") }}</option>
-            <option value="global">{{ t("settings.modes.global") }}</option>
-          </select>
-          <span class="mode-hint">{{ t(`settings.modeHint.${form.mode}`) }}</span>
-        </label>
-        <div class="row">
-          <label>
-            {{ t("settings.mixedPort") }}
-            <input id="mixed-port" v-model.number="form.mixedPort" type="number" min="1" max="65535" />
-          </label>
-          <label>
-            {{ t("settings.pacPort") }}
-            <input id="pac-port" v-model.number="form.pacPort" type="number" min="1" max="65535" />
-          </label>
+    <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+    <div class="scroll stack">
+      <section class="glass group">
+        <h3><Icon name="settings" />{{ t("ui.general") }}</h3>
+        <div class="setting">
+          <span>{{ t("settings.theme") }}</span>
+          <div class="segments" role="group" :aria-label="t('settings.theme')">
+            <button
+              v-for="theme in ['system', 'light', 'dark'] as const"
+              :key="theme"
+              type="button"
+              :class="{ active: form.theme === theme }"
+              :aria-pressed="form.theme === theme"
+              @click="form.theme = theme"
+            >
+              {{ t("settings.themes." + theme) }}
+            </button>
+          </div>
         </div>
-        <label>
-          {{ t("settings.listen") }}
-          <input id="listen" v-model="form.listen" />
-        </label>
-        <label class="check">
-          <input v-model="form.udp" type="checkbox" />
-          {{ t("settings.udp") }}
-        </label>
-      </section>
-
-      <section class="group">
-        <label class="check">
-          <input v-model="form.useGfwlist" type="checkbox" />
-          {{ t("settings.gfwlist") }}
-        </label>
-        <label>
-          {{ t("settings.rules") }}
-          <textarea v-model="form.customRules" rows="6" placeholder="DOMAIN-SUFFIX,example.com,PROXY" />
-        </label>
-      </section>
-
-      <section class="group">
-        <div class="row">
-          <label>
-            {{ t("settings.language") }}
-            <select v-model="form.language">
-              <option value="zh-CN">简体中文</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-          <label>
-            {{ t("settings.logLevel") }}
-            <select v-model="form.logLevel">
-              <option value="trace">trace</option>
-              <option value="debug">debug</option>
-              <option value="info">info</option>
-              <option value="warn">warn</option>
-              <option value="error">error</option>
-            </select>
-          </label>
-        </div>
-        <label>
-          {{ t("settings.theme") }}
-          <select v-model="form.theme">
-            <option value="system">{{ t("settings.themes.system") }}</option>
-            <option value="light">{{ t("settings.themes.light") }}</option>
-            <option value="dark">{{ t("settings.themes.dark") }}</option>
-          </select>
-        </label>
-      </section>
-
-      <section class="group">
-        <h3>{{ t("settings.about") }}</h3>
-        <p class="about">Pappus v0.1.0</p>
-        <p v-if="store.kernel" class="about">
-          {{ t("settings.aboutKernel") }}: {{ store.kernel.version }}
-          <span class="muted">({{ store.kernel.arch }} · {{ store.kernel.source }})</span>
-        </p>
-        <p v-else class="about muted">{{ t("settings.aboutNoKernel") }}</p>
-      </section>
-
-      <section class="group">
-        <label>
-          {{ t("settings.autoRefresh") }}
-          <input
-            id="auto-refresh"
-            v-model.number="form.subscriptionsAutoRefreshHours"
+        <label class="setting"
+          >{{ t("settings.language")
+          }}<select v-model="form.language">
+            <option value="zh-CN">简体中文</option>
+            <option value="en">English</option>
+          </select></label
+        >
+        <label class="setting"
+          >{{ t("settings.autoRefresh")
+          }}<input
             type="number"
             min="0"
-            max="720"
+            max="8760"
+            v-model.number="form.subscriptionsAutoRefreshHours"
+            required
+        /></label>
+      </section>
+      <section class="glass group">
+        <h3><Icon name="connection" />{{ t("ui.networkTitle") }}</h3>
+        <label class="setting"
+          >{{ t("settings.mode") }}
+          <select v-model="form.mode">
+            <option v-for="mode in ['local', 'manual', 'pac', 'global']" :key="mode" :value="mode">
+              {{ t("settings.modes." + mode) }}
+            </option>
+          </select>
+        </label>
+        <label class="setting"
+          >{{ t("settings.listen")
+          }}<input id="listen" v-model="form.listen" required spellcheck="false"
+        /></label>
+        <label class="setting"
+          >{{ t("settings.mixedPort")
+          }}<input
+            id="mixed-port"
+            v-model.number="form.mixedPort"
+            type="number"
+            min="1"
+            max="65535"
+            required
+        /></label>
+        <label class="setting"
+          >{{ t("settings.pacPort")
+          }}<input
+            id="pac-port"
+            v-model.number="form.pacPort"
+            type="number"
+            min="1"
+            max="65535"
+            required
+        /></label>
+        <label class="setting"
+          >{{ t("settings.udp") }}<input v-model="form.udp" type="checkbox"
+        /></label>
+      </section>
+      <section class="glass group">
+        <h3><Icon name="shield" />PAC</h3>
+        <label class="setting"
+          >{{ t("settings.gfwlist") }}<input v-model="form.useGfwlist" type="checkbox"
+        /></label>
+        <label class="rules"
+          >{{ t("settings.rules") }}
+          <textarea
+            v-model="form.customRules"
+            rows="4"
+            spellcheck="false"
+            placeholder="DOMAIN-SUFFIX,example.com,PROXY"
           />
         </label>
       </section>
-
-      <div class="actions">
-        <button type="submit" :disabled="saving">
-          {{ saving ? "…" : t("servers.save") }}
-        </button>
-        <span v-if="saved" class="saved">✓</span>
-      </div>
-      <p v-if="saveError" class="save-error">{{ saveError }}</p>
-    </form>
-  </div>
+      <section class="glass group">
+        <h3><Icon name="box" />{{ t("settings.about") }}</h3>
+        <label class="setting"
+          >{{ t("settings.logLevel")
+          }}<select v-model="form.logLevel">
+            <option v-for="l of ['trace', 'debug', 'info', 'warn', 'error']" :key="l">{{ l }}</option>
+          </select></label
+        >
+        <div class="setting">Pappus <span class="subtle">v0.2.0</span></div>
+        <div class="setting">
+          sing-box
+          <span class="subtle">{{
+            store.kernel ? store.kernel.version + " · " + store.kernel.arch : t("settings.aboutNoKernel")
+          }}</span>
+        </div>
+      </section>
+    </div>
+  </form>
 </template>
-
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
-.page-head h2 { margin: 0; font-size: 22px; font-weight: 600; }
-.settings-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px;
-  background: var(--surface);
-  backdrop-filter: blur(var(--blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-}
 .group {
+  padding: 6px 20px 7px;
+}
+.group h3 {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 0;
+}
+.group h3 svg {
+  color: var(--blue);
+}
+.setting,
+.rules {
+  display: flex;
   gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+  min-height: 45px;
 }
-.group:last-of-type { border-bottom: none; padding-bottom: 0; }
-.group h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.row { display: flex; gap: 12px; }
-.row label { flex: 1; }
-.settings-card label {
-  display: flex;
+.setting input:not([type="checkbox"]),
+.setting select {
+  width: clamp(140px, 23vw, 220px);
+}
+.setting input[type="number"] {
+  width: 100px;
+  text-align: right;
+}
+.rules {
+  align-items: stretch;
   flex-direction: column;
-  gap: 5px;
-  font-size: 13px;
-  color: var(--text-secondary);
 }
-.settings-card label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
-.settings-card input[type="checkbox"] { accent-color: var(--accent); }
-.settings-card input:not([type="checkbox"]),
-.settings-card select,
-.settings-card textarea {
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-accent);
-  color: var(--text);
-  outline: none;
-  transition: border-color var(--transition);
-}
-.settings-card input:focus,
-.settings-card select:focus,
-.settings-card textarea:focus { border-color: var(--accent); }
-.mode-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
-.actions { display: flex; align-items: center; gap: 8px; }
-.actions button {
-  padding: 8px 18px;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  border: none;
-  color: #fff;
-  transition: filter var(--transition);
-}
-.actions button:hover { filter: brightness(1.08); }
-.saved { color: #30d158; }
-.save-error { margin: 0; color: #ff453a; font-size: 12px; }
-.about { margin: 0; font-size: 14px; }
-.muted { color: var(--text-secondary); }
 </style>

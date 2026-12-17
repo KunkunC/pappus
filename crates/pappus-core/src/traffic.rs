@@ -15,17 +15,18 @@ pub struct TrafficTotals {
 
 /// clash_api 端口：默认 mixed_port+1，与 PAC 端口冲突时再 +1。
 pub fn clash_api_port(mixed: u16, pac: u16) -> u16 {
-    let mut p = mixed.saturating_add(1).max(1);
+    let mut p = mixed.checked_add(1).unwrap_or(9090);
     if p == pac {
-        p = p.saturating_add(1).max(1);
+        p = p.checked_add(1).unwrap_or(9090);
     }
     p
 }
 
-/// 从 sing-box clash_api /traffic 读取累计流量（字节）。
+/// 从 sing-box clash_api /traffic 读取当前速率（字节/秒）。
 pub async fn fetch_traffic(port: u16) -> Result<TrafficTotals, TrafficError> {
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(2))
+        .no_proxy()
+        .timeout(Duration::from_secs(3))
         .build()
         .map_err(|e| TrafficError::Http(e.to_string()))?;
     let mut resp = client
@@ -77,6 +78,7 @@ mod tests {
     fn clash_port_avoids_pac_collision() {
         assert_eq!(clash_api_port(1087, 8090), 1088);
         assert_eq!(clash_api_port(1087, 1088), 1089);
+        assert_eq!(clash_api_port(65535, 9090), 9091);
     }
 
     #[test]

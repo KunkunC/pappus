@@ -23,5 +23,6 @@ cd src-tauri
 cargo check
 cargo clippy -- -D warnings
 cargo fmt --check
+cargo test
 
 echo "check.sh: all green"

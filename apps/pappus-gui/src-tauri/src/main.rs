@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod commit;
 mod tray;
 
 use commands::AppState;
@@ -9,23 +10,20 @@ use pappus_core::backend::manager::CoreManager;
 use pappus_core::config::store::ConfigStore;
 use pappus_core::config::{config_dir, config_path, lock_path};
 use pappus_core::logging::init_logging;
-use pappus_core::system_proxy::default_proxy;
+
 use std::time::{Duration, Instant};
-use tauri::{Manager, RunEvent};
+use tauri::{Emitter, Manager, RunEvent};
 
 fn main() {
     let store = ConfigStore::new(config_path());
     let cfg = store.load().unwrap_or_default();
     let logs = init_logging(&cfg.logs, &config_dir().join("logs"));
-    let stale = CoreManager::cleanup_stale_kernels();
-    if stale > 0 {
-        tracing::warn!(
-            stale,
-            "removed stale sing-box processes left by previous exit"
-        );
-    }
     let mut manager = CoreManager::new();
-    let _ = manager.acquire_lock(&lock_path());
+    if let Err(e) = manager.acquire_lock(&lock_path()) {
+        tracing::error!("Pappus unavailable: {e}");
+        return;
+    }
+    manager.cleanup_stale_kernels();
     tauri::Builder::default()
         .manage(AppState {
             manager: tokio::sync::Mutex::new(manager),
@@ -38,6 +36,7 @@ fn main() {
             commands::get_state,
             commands::get_subscriptions,
             commands::add_subscription,
+            commands::edit_subscription,
             commands::refresh_subscription,
             commands::remove_subscription,
             commands::add_server,
@@ -91,35 +90,32 @@ fn main() {
                         tracing::warn!(code, "sing-box exited unexpectedly, restarting");
                         restarts.retain(|t| t.elapsed() < Duration::from_secs(30));
                         restarts.push(Instant::now());
-                        if restarts.len() > 3 {
-                            tracing::error!("sing-box crashed repeatedly, giving up");
-                            *state.enabled.lock().await = false;
-                            *state.warning.lock().await =
-                                Some("内核连续崩溃，已停止自动重启".into());
-                            continue;
-                        }
                         if let Ok(cfg) = commands::load_cfg() {
-                            if let Some(bin) = commands::bundled_bin(&app2) {
-                                if let Ok(sb) = build_singbox_config(&cfg) {
-                                    match manager.start(&bin, &sb).await {
-                                        Ok(()) => {
-                                            tracing::info!("sing-box restarted by watchdog");
-                                        }
-                                        Err(e) => {
-                                            tracing::warn!(error = %e, "watchdog restart failed");
-                                        }
-                                    }
+                            let mut recovered = false;
+                            if restarts.len() <= 3 {
+                                if let (Ok(bin), Ok(sb)) =
+                                    (commit::binary(&app2, &cfg), build_singbox_config(&cfg))
+                                {
+                                    recovered = manager.start_ready(&bin, &sb).await.is_ok();
                                 }
                             }
+                            if !recovered {
+                                commit::disable(&state, &mut manager, &cfg).await;
+                                *state.warning.lock().await =
+                                    Some("内核异常退出，已停用代理".into());
+                            }
                         }
+                        drop(manager);
+                        tray::refresh_tray_servers(&app2);
+                        let _ = app2.emit("pappus-state", ());
                     }
                 }
             });
-            // 订阅自动刷新：每 30 分钟检查一次到期订阅
+            let auto = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 loop {
-                    tokio::time::sleep(Duration::from_secs(1800)).await;
-                    commands::refresh_due_subscriptions().await;
+                    commands::refresh_due_subscriptions(&auto).await;
+                    tokio::time::sleep(Duration::from_secs(900)).await;
                 }
             });
             Ok(())
@@ -148,14 +144,16 @@ fn cleanup_on_exit(app: &tauri::AppHandle) {
     {
         rt.block_on(async {
             let mut manager = state.manager.lock().await;
-            let _ = manager.stop().await;
-            drop(manager);
-            if let Some((_, tx)) = state.pac.lock().await.take() {
-                let _ = tx.send(true);
+            if manager.is_running() {
+                if let Ok(cfg) = commands::load_cfg() {
+                    commit::disable(&state, &mut manager, &cfg).await;
+                } else {
+                    let _ = manager.stop().await;
+                }
             }
         });
     }
-    if let Ok(proxy) = default_proxy() {
-        let _ = proxy.clear();
-    }
 }
+
+#[cfg(test)]
+mod subscription_test;
